@@ -699,28 +699,24 @@ export default function ProducaoPage() {
     }
 
     const nomesColabs = Object.keys(colaboradoresPecas)
-    const totalPecas = Object.values(colaboradoresPecas).reduce((a, b) => a + b, 0) || 1
     const valorPedidoArredondado = Math.round((modalQcItem.valorTotal || 0) * 100) / 100
     const totalBonusCalculado = modalQcItem.comissaoPercent && modalQcItem.comissaoPercent > 0
       ? Math.round(((valorPedidoArredondado * modalQcItem.comissaoPercent) / 100) * 100) / 100
       : 0
 
-    // Mapear cada colaborador com suas respectivas peças e valores proporcionais
+    // Regra da Fábrica: comissão INTEGRAL para cada colaborador que produziu (não dividida)
     const colabsPayload = nomesColabs.length > 0
       ? nomesColabs.map((nome) => {
           const pecas = colaboradoresPecas[nome] || 1
-          const valor = totalBonusCalculado > 0
-            ? Math.round(((totalBonusCalculado * pecas) / totalPecas) * 100) / 100
-            : 0
           return {
             nome,
             pecas,
-            valor,
+            valor: totalBonusCalculado,
           }
         })
       : [{ nome: meuNome || "josue batista alves", pecas: modalQcItem.quantidadeTotal || 1, valor: totalBonusCalculado }]
 
-    // Se houve comissão configurada (Calculado conforme a quantidade de peças que cada um produziu)
+    // Se houve comissão configurada (valor integral para cada colaborador)
     if (modalQcItem.comissaoPercent && modalQcItem.comissaoPercent > 0) {
       comemorarComissao()
 
@@ -3358,7 +3354,7 @@ export default function ProducaoPage() {
               )}
             </div>
 
-            {/* Gamificação / Comissão do Colaborador (Com divisão por quantidade de peças feitas) */}
+            {/* Gamificação / Comissão do Colaborador (Valor integral para cada colaborador) */}
             {modalQcItem?.comissaoPercent != null && modalQcItem.comissaoPercent > 0 && (
               <div className="rounded-xl border-2 border-amber-500 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-amber-500/25 p-3.5 flex flex-col gap-2.5 shadow-md">
                 <div className="flex items-center justify-between gap-2">
@@ -3369,12 +3365,12 @@ export default function ProducaoPage() {
                         BÔNUS DA DEMANDA: {modalQcItem.comissaoPercent}%
                       </span>
                       <span className="text-[11px] font-bold text-muted-foreground">
-                        Total do bônus: R$ {(((modalQcItem.valorTotal || 0) * modalQcItem.comissaoPercent) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (creditado por peça produzida)
+                        Bônus integral para cada colaborador: R$ {(((modalQcItem.valorTotal || 0) * modalQcItem.comissaoPercent) / 100).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} (não é dividido)
                       </span>
                     </div>
                   </div>
                   <span className="rounded-full bg-amber-500 text-slate-950 font-black text-xs px-2.5 py-1 shadow-xs shrink-0">
-                    R$ {(((modalQcItem.valorTotal || 0) * modalQcItem.comissaoPercent) / 100).toFixed(2)} total
+                    R$ {(((modalQcItem.valorTotal || 0) * modalQcItem.comissaoPercent) / 100).toFixed(2)} cada
                   </span>
                 </div>
 
@@ -3425,9 +3421,7 @@ export default function ProducaoPage() {
                       </div>
 
                       {Object.entries(colaboradoresPecas).map(([membro, qtd]) => {
-                        const totalBonus = Math.round(((modalQcItem.valorTotal || 0) * (modalQcItem.comissaoPercent || 0)) / 100 * 100) / 100
-                        const totalPecas = Object.values(colaboradoresPecas).reduce((a, b) => a + b, 0) || 1
-                        const valorDeste = Math.round(((totalBonus * qtd) / totalPecas) * 100) / 100
+                        const valorIntegral = Math.round(((modalQcItem.valorTotal || 0) * (modalQcItem.comissaoPercent || 0)) / 100 * 100) / 100
 
                         return (
                           <div
@@ -3437,7 +3431,7 @@ export default function ProducaoPage() {
                             <div className="flex flex-col">
                               <span className="text-xs font-extrabold text-foreground">{membro}</span>
                               <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
-                                Bônus: {formatarMoeda(valorDeste)} ({qtd} {qtd === 1 ? "peça" : "peças"})
+                                Bônus integral: {formatarMoeda(valorIntegral)} ({qtd} {qtd === 1 ? "peça" : "peças"})
                               </span>
                             </div>
 

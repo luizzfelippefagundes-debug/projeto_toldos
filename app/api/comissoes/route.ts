@@ -135,12 +135,24 @@ export async function POST(req: Request) {
     })
 
     // Regra do Kaio / Fábrica: integral para cada um (não dividido) que for elegível
+    const valorPedidoNum = Number(valor_pedido) || 0
+    const comissaoPercentNum = Number(comissao_percent) || 0
+    const valorIntegralCalculado =
+      valorPedidoNum > 0 && comissaoPercentNum > 0
+        ? Math.round(((valorPedidoNum * comissaoPercentNum) / 100) * 100) / 100
+        : Number(valor_comissao) || 0
+
     const registrosCriados: any[] = []
 
     for (const itemColab of colaboradores) {
       const colabNome = typeof itemColab === "string" ? itemColab : itemColab.nome
       const qtdPecas = typeof itemColab === "object" && itemColab.pecas ? Number(itemColab.pecas) : 1
-      const valorFinal = typeof itemColab === "object" && itemColab.valor != null ? Number(itemColab.valor) : Number(valor_comissao) || 0
+      const valorFinal =
+        valorIntegralCalculado > 0
+          ? valorIntegralCalculado
+          : typeof itemColab === "object" && itemColab.valor != null
+            ? Number(itemColab.valor)
+            : Number(valor_comissao) || 0
 
       // Se o colaborador foi desmarcado pelo dono nas regras de bônus, pula a geração de comissão
       if (mapaInaptos.has(colabNome.toLowerCase().trim())) {
