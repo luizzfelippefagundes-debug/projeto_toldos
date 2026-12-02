@@ -121,7 +121,7 @@ function OrcamentosLoja() {
         <div>
           <h1 className="flex items-center gap-2 text-2xl font-semibold">
             <ShoppingBag className="h-6 w-6 text-sky-500" />
-            Orçamentos da loja
+            Orçamentos Site
           </h1>
           <p className="text-sm text-muted-foreground">
             Pedidos de orçamento feitos pelo site. Clique em um para ver os detalhes, editar ou enviar.

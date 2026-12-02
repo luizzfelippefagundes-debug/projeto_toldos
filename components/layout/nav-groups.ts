@@ -72,7 +72,7 @@ export const gruposNavegacao: NavGroup[] = [
         papeis: ["financeiro"],
       },
       {
-        label: "Orçamentos da loja",
+        label: "Orçamentos Site",
         href: "/orcamentos-loja",
         icon: ShoppingBag,
         papeis: PAPEIS_ORCAMENTOS_LOJA,

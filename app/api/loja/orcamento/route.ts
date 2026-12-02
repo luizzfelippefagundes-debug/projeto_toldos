@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto"
 import { after, NextResponse } from "next/server"
 import { getSql } from "@/lib/db"
-import { avisarKaioNovoOrcamentoLoja } from "@/lib/aviso-loja-kaio"
+import { avisarKaioNovoOrcamentoLoja, iniciarBotOrcamentoSite } from "@/lib/aviso-loja-kaio"
 import { garantirColunasOrcamentos } from "@/lib/migracoes"
 import { formatarNumeroOrcamento } from "@/lib/orcamento-pdf"
 import { segredoDaLojaValido } from "@/lib/loja-segredo"
@@ -90,13 +90,17 @@ export async function POST(req: Request) {
   const numero = Number(gravado[0].numero)
   const numeroFormatado = formatarNumeroOrcamento(numero, String(gravado[0].criado_em))
 
-  // Aviso no WhatsApp do Kaio depois de responder ao site (não atrasa nem
-  // derruba o pedido do cliente se a Evolution falhar).
-  const aviso = () => avisarKaioNovoOrcamentoLoja(pedido, { id: orc.id, numeroFormatado })
+  // Aviso no WhatsApp do Kaio + mensagem automática do robô ao cliente com
+  // tudo o que foi orçado (não atrasa nem derruba o pedido se a Evolution falhar).
+  const notificar = () =>
+    Promise.allSettled([
+      avisarKaioNovoOrcamentoLoja(pedido, { id: orc.id, numeroFormatado }),
+      iniciarBotOrcamentoSite(pedido, { id: orc.id, numeroFormatado, clienteId }),
+    ])
   try {
-    after(aviso)
+    after(notificar)
   } catch {
-    await aviso()
+    await notificar()
   }
 
   return NextResponse.json(

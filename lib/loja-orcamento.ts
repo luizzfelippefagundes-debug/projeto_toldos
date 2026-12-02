@@ -270,6 +270,37 @@ export function mensagemNovoOrcamentoLoja(
   return linhas.join("\n")
 }
 
+/**
+ * Mensagem que o robô envia ao cliente no WhatsApp assim que ele fecha um orçamento pelo site,
+ * confirmando o recebimento e repassando tudo o que foi orçado para seguir a conversa por lá.
+ */
+export function mensagemClienteOrcamentoSite(
+  p: PedidoLoja,
+  extra: { numeroFormatado: string }
+): string {
+  const primeiroNome = p.cliente.nome.trim().split(/\s+/)[0] || "cliente"
+  const linhas = [
+    `Olá, *${primeiroNome}*! 👋`,
+    `Recebemos seu pedido de orçamento *Nº ${extra.numeroFormatado}* pelo site da *Toldos Print*.`,
+    "",
+    "*Resumo do seu orçamento:*",
+  ]
+  for (const i of p.itens.slice(0, 10)) {
+    const dim = i.largura && i.altura ? ` — ${medida(i.largura)} × ${medida(i.altura)} m` : ""
+    const det = i.detalhes?.length ? `\n   _${encurtar(i.detalhes.join("; "), 160)}_` : ""
+    linhas.push(`• ${i.quantidade}× ${i.nome}${dim}${det}`)
+  }
+  if (p.itens.length > 10) linhas.push(`• … e mais ${p.itens.length - 10} item(ns)`)
+  if (p.cliente.cidade) linhas.push("", `*Cidade:* ${p.cliente.cidade}`)
+  if (p.recebimento) linhas.push(`*Recebimento:* ${p.recebimento}`)
+  if (p.observacao) linhas.push(`*Observação:* ${encurtar(p.observacao, 300)}`)
+  linhas.push(
+    "",
+    "Pode responder *por aqui mesmo* se quiser tirar dúvidas, mandar foto do local ou ajustar medidas — nossa equipe já está analisando seu orçamento e segue o atendimento por aqui!"
+  )
+  return linhas.join("\n")
+}
+
 /** Link da aba "Orçamentos da loja" já abrindo o orçamento, se houver URL pública configurada. */
 export function linkOrcamentoLoja(baseUrl: string | undefined | null, orcamentoId: string): string | null {
   const base = (baseUrl ?? "").trim().replace(/\/+$/, "")
