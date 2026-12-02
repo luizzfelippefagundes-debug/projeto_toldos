@@ -227,9 +227,9 @@ export default function EquipePage() {
   const { papel, papelReal, verComo } = usePapelAtivo()
   const isOperador = papel === "operador" || papelReal === "operador"
 
-  // Aba ativa: "extrato" (Fechamento) | "meu-extrato" | "historico" | "membros"
+  // Aba ativa: "extrato" (Fechamento) | "folha" (Folha & Contracheque) | "graficos" | "recibos" | "historico" | "membros" | "meu-extrato"
   const [abaAtiva, setAbaAtiva] = useState<
-    "extrato" | "graficos" | "recibos" | "historico" | "membros" | "meu-extrato"
+    "extrato" | "folha" | "graficos" | "recibos" | "historico" | "membros" | "meu-extrato"
   >(isOperador ? "meu-extrato" : "extrato")
 
   // Estado do extrato pessoal do usuário logado
@@ -1213,6 +1213,22 @@ export default function EquipePage() {
 
             <button
               type="button"
+              onClick={() => setAbaAtiva("folha")}
+              className={`pb-2.5 pt-1 px-1 border-b-2 text-xs sm:text-sm font-black transition-all flex items-center gap-2 whitespace-nowrap ${
+                abaAtiva === "folha"
+                  ? "border-primary text-primary"
+                  : "border-transparent text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Briefcase className="h-4 w-4" />
+              <span>💼 Folha & Contracheque</span>
+              <span className="rounded-full bg-muted text-muted-foreground px-1.5 py-0.5 text-[10px] font-black">
+                RH
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setAbaAtiva("graficos")}
               className={`pb-2.5 pt-1 px-1 border-b-2 text-xs sm:text-sm font-black transition-all flex items-center gap-2 whitespace-nowrap ${
                 abaAtiva === "graficos"
@@ -1643,234 +1659,317 @@ export default function EquipePage() {
               })
             )}
           </div>
+        </div>
+      )}
 
-          {/* SEÇÃO RH: FOLHA & VALOR FIXO DOS COLABORADORES (CONTRACHEQUE) */}
-          <div className="rounded-2xl border-2 border-blue-500/30 bg-card p-4 sm:p-5 shadow-sm flex flex-col gap-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-3.5">
-              <div className="flex items-start gap-3">
-                <div className="h-10 w-10 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
-                  <Briefcase className="h-5 w-5" />
-                </div>
+      {/* CONTEÚDO DA SUB-ABA: FOLHA & CONTRACHEQUE (RH) */}
+      {abaAtiva === "folha" && (() => {
+        const listaFiltradaRh = listaElegibilidade.filter((item) => {
+          if (mostrarTodosRh) return true
+          return item.recebe_bonus || (Number(item.salario_fixo) || 0) > 0
+        })
+
+        const totalFolhaFixa = listaFiltradaRh.reduce(
+          (acc, item) => acc + (Number(item.salario_fixo) || 0),
+          0
+        )
+
+        const totalBonusFolha = listaFiltradaRh.reduce((acc, item) => {
+          const r = resumoColaboradores.find(
+            (x) =>
+              x.colaborador_nome.toLowerCase().trim() ===
+              item.colaborador_nome.toLowerCase().trim()
+          )
+          return acc + (Number(r?.total_pendente) || 0)
+        }, 0)
+
+        const totalPrevistoFolha = Math.round((totalFolhaFixa + totalBonusFolha) * 100) / 100
+        const qtdComFixo = listaElegibilidade.filter((i) => (Number(i.salario_fixo) || 0) > 0).length
+
+        return (
+          <div className="flex flex-col gap-6">
+            {/* Cards de Resumo no mesmo padrão da aba Fechamento */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/10 p-4 shadow-xs flex items-center justify-between">
                 <div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-foreground">
-                      Folha & Valor Fixo dos Colaboradores (RH)
-                    </h2>
-                    <span className="rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-black">
-                      Contracheque A4
-                    </span>
-                  </div>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    Defina o valor fixo (mensal, quinzenal ou semanal) de cada colaborador e emita o contracheque pronto para imprimir, assinar e pagar.
-                  </p>
+                  <span className="text-[11px] font-black text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block">
+                    💼 Total Previsto (Folha)
+                  </span>
+                  <span className="text-2xl font-black text-emerald-950 dark:text-emerald-100 mt-0.5 block">
+                    {formatarMoeda(totalPrevistoFolha)}
+                  </span>
+                  <span className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 font-medium mt-0.5 block">
+                    Fixo + Bônus pendentes
+                  </span>
+                </div>
+                <div className="h-11 w-11 rounded-2xl bg-emerald-500/20 text-emerald-600 flex items-center justify-center shrink-0">
+                  <Briefcase className="h-5 w-5" />
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 flex-wrap">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setMostrarTodosRh((v) => !v)}
-                  className="text-xs font-bold gap-1.5"
-                >
-                  <Users2 className="h-3.5 w-3.5" />
-                  <span>
-                    {mostrarTodosRh
-                      ? "Mostrar só equipe ativa"
-                      : `Ver todos (${listaElegibilidade.length})`}
+              <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                    💵 Salários Fixos
                   </span>
-                </Button>
+                  <span className="text-2xl font-black text-foreground mt-0.5 block">
+                    {formatarMoeda(totalFolhaFixa)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-medium mt-0.5 block">
+                    {qtdComFixo} colaborador{qtdComFixo !== 1 ? "es" : ""} com fixo
+                  </span>
+                </div>
+                <div className="h-11 w-11 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                  <DollarSign className="h-5 w-5" />
+                </div>
+              </div>
 
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setModalFichaRh({
-                      colaborador_nome: "",
-                      novoCadastro: true,
-                      salario_fixo: "",
-                      periodicidade_fixo: "mensal",
-                      cargo: "",
-                      cpf: "",
-                      chave_pix: "",
-                      recebe_bonus: true,
-                    })
-                  }
-                  className="text-xs font-bold gap-1.5 border-blue-500/40 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Novo Colaborador RH</span>
-                </Button>
+              <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                    🪙 Bônus Pendentes
+                  </span>
+                  <span className="text-2xl font-black text-foreground mt-0.5 block">
+                    {formatarMoeda(totalBonusFolha)}
+                  </span>
+                  <span className="text-[11px] text-muted-foreground font-medium mt-0.5 block">
+                    Somados no contracheque
+                  </span>
+                </div>
+                <div className="h-11 w-11 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                  <Coins className="h-5 w-5" />
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-border bg-card p-4 shadow-xs flex items-center justify-between">
+                <div>
+                  <span className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider block">
+                    👥 Na Folha Ativa
+                  </span>
+                  <span className="text-2xl font-black text-foreground mt-0.5 block">
+                    {listaFiltradaRh.length} de {listaElegibilidade.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setMostrarTodosRh((v) => !v)}
+                    className="text-[11px] text-primary hover:underline font-bold mt-0.5 block"
+                  >
+                    {mostrarTodosRh ? "Mostrar só folha ativa" : "Ver todas as contas →"}
+                  </button>
+                </div>
+                <div className="h-11 w-11 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
+                  <Users2 className="h-5 w-5" />
+                </div>
               </div>
             </div>
 
-            {(() => {
-              const listaFiltradaRh = listaElegibilidade.filter((item) => {
-                if (mostrarTodosRh) return true
-                return (
-                  item.recebe_bonus ||
-                  (Number(item.salario_fixo) || 0) > 0 ||
-                  item.papel !== "dono"
-                )
-              })
+            {/* Cabeçalho da Lista */}
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-black uppercase tracking-wider text-muted-foreground">
+                    Folha de Pagamento & Contracheque (RH)
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Defina o valor fixo de cada colaborador e emita o contracheque oficial A4 para imprimir, assinar e pagar.
+                  </p>
+                </div>
 
-              const totalFolhaFixa = listaFiltradaRh.reduce(
-                (acc, item) => acc + (Number(item.salario_fixo) || 0),
-                0
-              )
-
-              if (carregandoElegibilidade && listaElegibilidade.length === 0) {
-                return (
-                  <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
-                    <RefreshCw className="h-4 w-4 animate-spin text-primary" />
-                    Carregando ficha de RH da equipe...
-                  </div>
-                )
-              }
-
-              if (listaFiltradaRh.length === 0) {
-                return (
-                  <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
-                    Nenhum colaborador listado ainda. Clique em <strong>&quot;Ver todos&quot;</strong> ou em <strong>&quot;Novo Colaborador RH&quot;</strong> para cadastrar o salário fixo.
-                  </div>
-                )
-              }
-
-              return (
-                <div className="flex flex-col gap-3">
-                  {/* Resumo rápido da folha fixa */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5 text-xs">
-                    <span className="text-muted-foreground font-semibold">
-                      Colaboradores na folha:{" "}
-                      <strong className="text-foreground">{listaFiltradaRh.length}</strong>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setMostrarTodosRh((v) => !v)}
+                    className="gap-1.5 text-xs font-bold"
+                  >
+                    <Users2 className="h-3.5 w-3.5" />
+                    <span>
+                      {mostrarTodosRh
+                        ? "Só Folha Ativa"
+                        : `Incluir Outros (${listaElegibilidade.length})`}
                     </span>
-                    <span className="text-muted-foreground font-semibold">
-                      Soma dos valores fixos configurados:{" "}
-                      <strong className="text-blue-600 dark:text-blue-400 font-black">
-                        {formatarMoeda(totalFolhaFixa)}
-                      </strong>
-                    </span>
-                  </div>
+                  </Button>
 
-                  {/* Lista de Colaboradores com Fixo + Bônus + Botão Contracheque */}
-                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-                    {listaFiltradaRh.map((item) => {
-                      const resumoColab = resumoColaboradores.find(
-                        (r) =>
-                          r.colaborador_nome.toLowerCase().trim() ===
-                          item.colaborador_nome.toLowerCase().trim()
-                      )
-                      const valorFixoNum = Number(item.salario_fixo) || 0
-                      const bonusPendente = Number(resumoColab?.total_pendente) || 0
-                      const totalPrevisto = Math.round((valorFixoNum + bonusPendente) * 100) / 100
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      setModalFichaRh({
+                        colaborador_nome: "",
+                        novoCadastro: true,
+                        salario_fixo: "",
+                        periodicidade_fixo: "mensal",
+                        cargo: "",
+                        cpf: "",
+                        chave_pix: "",
+                        recebe_bonus: false,
+                      })
+                    }
+                    className="gap-1.5 text-xs font-bold border-primary/40 text-primary hover:bg-primary/10"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Novo Colaborador RH</span>
+                  </Button>
+                </div>
+              </div>
 
-                      return (
-                        <div
-                          key={`rh-${item.colaborador_id || item.colaborador_nome}`}
-                          className="rounded-xl border border-border bg-background/80 p-3.5 flex flex-col gap-3 hover:border-blue-500/40 transition-all"
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                              <Avatar nome={item.colaborador_nome} imagemUrl={item.imagemUrl || ""} />
-                              <div className="min-w-0">
-                                <h3 className="font-black text-sm text-foreground truncate">
-                                  {item.colaborador_nome}
-                                </h3>
-                                <p className="text-[11px] text-muted-foreground truncate">
-                                  {item.cargo || rotuloPapel[item.papel] || "Colaborador"}
-                                  {item.cpf ? ` • CPF ${item.cpf}` : ""}
-                                </p>
-                              </div>
+              {carregandoElegibilidade && listaElegibilidade.length === 0 ? (
+                <div className="rounded-2xl border border-border bg-card p-10 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                  <RefreshCw className="h-4 w-4 animate-spin text-primary" />
+                  Carregando ficha de RH...
+                </div>
+              ) : listaFiltradaRh.length === 0 ? (
+                <div className="rounded-2xl border-2 border-dashed border-border p-10 text-center">
+                  <Briefcase className="h-7 w-7 mx-auto text-muted-foreground mb-2" />
+                  <p className="font-bold text-foreground text-sm">Nenhum colaborador na folha ainda</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Clique em <strong>&quot;Incluir Outros&quot;</strong> para definir o valor fixo de alguém da equipe ou em <strong>&quot;Novo Colaborador RH&quot;</strong>.
+                  </p>
+                </div>
+              ) : (
+                listaFiltradaRh.map((item) => {
+                  const resumoColab = resumoColaboradores.find(
+                    (r) =>
+                      r.colaborador_nome.toLowerCase().trim() ===
+                      item.colaborador_nome.toLowerCase().trim()
+                  )
+                  const valorFixoNum = Number(item.salario_fixo) || 0
+                  const bonusPendente = Number(resumoColab?.total_pendente) || 0
+                  const pecasPendentes = Number(resumoColab?.quantidade_pendente) || 0
+                  const totalPrevisto = Math.round((valorFixoNum + bonusPendente) * 100) / 100
+
+                  return (
+                    <div
+                      key={`rh-${item.colaborador_id || item.colaborador_nome}`}
+                      className={`rounded-2xl border-2 transition-all overflow-hidden ${
+                        valorFixoNum > 0 || bonusPendente > 0
+                          ? "border-emerald-500/40 bg-card shadow-md"
+                          : "border-border/80 bg-muted/20"
+                      }`}
+                    >
+                      <div className="p-3.5 sm:p-4 grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3 sm:gap-4">
+                        {/* 1. Identificação do Colaborador */}
+                        <div className="flex items-center gap-2.5 min-w-0 justify-self-start">
+                          <Avatar nome={item.colaborador_nome} imagemUrl={item.imagemUrl || ""} />
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <h3
+                                className="font-black text-sm sm:text-base text-foreground truncate"
+                                title={item.colaborador_nome}
+                              >
+                                {item.colaborador_nome}
+                              </h3>
+                              <span className="rounded-full bg-muted text-muted-foreground text-[10px] font-bold px-2 py-0.5 whitespace-nowrap">
+                                {rotuloPeriodicidadeCurto(item.periodicidade_fixo)}
+                              </span>
                             </div>
+                            <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
+                              {item.cargo || rotuloPapel[item.papel] || "Colaborador"}
+                              {item.cpf ? ` • CPF ${item.cpf}` : ""}
+                              {item.chave_pix ? ` • PIX cadastrado` : ""}
+                            </p>
+                          </div>
+                        </div>
 
-                            <span className="rounded-full bg-muted text-muted-foreground text-[10px] font-bold px-2 py-0.5 shrink-0">
-                              {rotuloPeriodicidadeCurto(item.periodicidade_fixo)}
+                        {/* 2. As 3 Métricas centralizadas no mesmo padrão do Fechamento */}
+                        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 w-full sm:w-[380px] lg:w-[430px] xl:w-[470px] justify-self-center">
+                          <div className="bg-muted/40 border border-border/60 p-2 sm:p-2.5 rounded-xl text-center flex flex-col items-center justify-center min-w-0">
+                            <span className="text-[9px] sm:text-[10px] text-muted-foreground uppercase font-black tracking-wider block whitespace-nowrap truncate">
+                              💼 Valor Fixo
+                            </span>
+                            <span className="text-sm sm:text-base font-black text-foreground block mt-0.5 truncate">
+                              {valorFixoNum > 0 ? formatarMoeda(valorFixoNum) : "—"}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-medium truncate">
+                              {valorFixoNum > 0
+                                ? rotuloPeriodicidadeCurto(item.periodicidade_fixo)
+                                : "Não definido"}
                             </span>
                           </div>
 
-                          {/* 3 Valores: Fixo + Bônus = Total Contracheque */}
-                          <div className="grid grid-cols-3 gap-2">
-                            <div className="rounded-lg bg-blue-500/10 border border-blue-500/20 p-2 text-center">
-                              <span className="text-[9px] uppercase font-black text-blue-700 dark:text-blue-300 block">
-                                Valor Fixo
-                              </span>
-                              <span className="text-xs sm:text-sm font-black text-foreground block mt-0.5">
-                                {valorFixoNum > 0 ? formatarMoeda(valorFixoNum) : "Não definido"}
-                              </span>
-                            </div>
-
-                            <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2 text-center">
-                              <span className="text-[9px] uppercase font-black text-emerald-700 dark:text-emerald-300 block">
-                                Bônus Pendente
-                              </span>
-                              <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 block mt-0.5">
-                                {formatarMoeda(bonusPendente)}
-                              </span>
-                            </div>
-
-                            <div className="rounded-lg bg-muted/60 border border-border p-2 text-center">
-                              <span className="text-[9px] uppercase font-black text-muted-foreground block">
-                                Total Previsto
-                              </span>
-                              <span className="text-xs sm:text-sm font-black text-foreground block mt-0.5">
-                                {formatarMoeda(totalPrevisto)}
-                              </span>
-                            </div>
+                          <div
+                            className={`p-2 sm:p-2.5 rounded-xl text-center flex flex-col items-center justify-center min-w-0 ${
+                              bonusPendente > 0
+                                ? "bg-emerald-500/10 border border-emerald-500/30 dark:bg-emerald-500/15"
+                                : "bg-muted/40 border border-border/60"
+                            }`}
+                          >
+                            <span className="text-[9px] sm:text-[10px] text-emerald-800 dark:text-emerald-300 uppercase font-black tracking-wider block whitespace-nowrap truncate">
+                              ⚡ Bônus Pendente
+                            </span>
+                            <span className="text-sm sm:text-base font-black text-emerald-600 dark:text-emerald-400 block mt-0.5 truncate">
+                              {formatarMoeda(bonusPendente)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-medium truncate">
+                              {pecasPendentes} peça{pecasPendentes !== 1 ? "s" : ""}
+                            </span>
                           </div>
 
-                          {/* Ações RH */}
-                          <div className="flex items-center gap-2 pt-1">
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="sm"
-                              onClick={() =>
-                                setModalFichaRh({
-                                  colaborador_id: item.colaborador_id,
-                                  colaborador_nome: item.colaborador_nome,
-                                  salario_fixo: valorFixoNum > 0 ? String(valorFixoNum) : "",
-                                  periodicidade_fixo:
-                                    item.periodicidade_fixo === "semanal" ||
-                                    item.periodicidade_fixo === "quinzenal"
-                                      ? item.periodicidade_fixo
-                                      : "mensal",
-                                  cargo: item.cargo || "",
-                                  cpf: item.cpf || "",
-                                  chave_pix: item.chave_pix || "",
-                                  recebe_bonus: item.recebe_bonus,
-                                })
-                              }
-                              className="flex-1 text-xs font-bold gap-1.5"
-                            >
-                              <Pencil className="h-3.5 w-3.5" />
-                              <span>{valorFixoNum > 0 ? "Editar Fixo" : "Definir Fixo"}</span>
-                            </Button>
-
-                            <Button
-                              type="button"
-                              size="sm"
-                              onClick={() =>
-                                abrirModalContracheque(item.colaborador_nome, {
-                                  forcarFixo: true,
-                                  resumo: resumoColab,
-                                })
-                              }
-                              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold gap-1.5 shadow-xs"
-                            >
-                              <Printer className="h-3.5 w-3.5" />
-                              <span>Emitir Contracheque</span>
-                            </Button>
+                          <div className="bg-muted/40 border border-border/60 p-2 sm:p-2.5 rounded-xl text-center flex flex-col items-center justify-center min-w-0">
+                            <span className="text-[9px] sm:text-[10px] text-muted-foreground uppercase font-black tracking-wider block whitespace-nowrap truncate">
+                              🧾 Total Previsto
+                            </span>
+                            <span className="text-sm sm:text-base font-black text-foreground block mt-0.5 truncate">
+                              {formatarMoeda(totalPrevisto)}
+                            </span>
+                            <span className="text-[10px] text-muted-foreground block font-medium truncate">
+                              Fixo + Bônus
+                            </span>
                           </div>
                         </div>
-                      )
-                    })}
-                  </div>
-                </div>
-              )
-            })()}
+
+                        {/* 3. Ações à direita no padrão do sistema */}
+                        <div className="flex items-center gap-1.5 flex-wrap justify-end justify-self-end w-full md:w-auto">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() =>
+                              setModalFichaRh({
+                                colaborador_id: item.colaborador_id,
+                                colaborador_nome: item.colaborador_nome,
+                                salario_fixo: valorFixoNum > 0 ? String(valorFixoNum) : "",
+                                periodicidade_fixo:
+                                  item.periodicidade_fixo === "semanal" ||
+                                  item.periodicidade_fixo === "quinzenal"
+                                    ? item.periodicidade_fixo
+                                    : "mensal",
+                                cargo: item.cargo || "",
+                                cpf: item.cpf || "",
+                                chave_pix: item.chave_pix || "",
+                                recebe_bonus: item.recebe_bonus,
+                              })
+                            }
+                            className="text-xs font-bold gap-1.5"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>{valorFixoNum > 0 ? "Editar Fixo" : "Definir Fixo"}</span>
+                          </Button>
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            onClick={() =>
+                              abrirModalContracheque(item.colaborador_nome, {
+                                forcarFixo: true,
+                                resumo: resumoColab,
+                              })
+                            }
+                            className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-xs"
+                          >
+                            <Printer className="h-3.5 w-3.5" />
+                            <span>Emitir Contracheque</span>
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  )
+                })
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* CONTEÚDO DA ABA 2: DESEMPENHO & GRÁFICOS */}
       {abaAtiva === "graficos" && (
