@@ -7,6 +7,7 @@ let assinaturasOsProntas = false
 let clientesCpfPronto = false
 let pedidosRapidosProntos = false
 let rhContrachequePronto = false
+let mensalidadeSistemaPronta = false
 
 // Colunas novas em tabelas que já existem em produção. Também estão em
 // scripts/migrate.sql; rodar aqui (uma vez por instância) evita depender de
@@ -121,4 +122,34 @@ export async function garantirColunasRh() {
   await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS cpf_colaborador TEXT`
   await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS periodicidade_fixo TEXT`
   rhContrachequePronto = true
+}
+
+export async function garantirTabelaMensalidadeSistema() {
+  if (mensalidadeSistemaPronta) return
+  const sql = getSql()
+  await sql`
+    CREATE TABLE IF NOT EXISTS sistema_mensalidade_config (
+      id TEXT PRIMARY KEY,
+      valor_mensal NUMERIC NOT NULL DEFAULT 500,
+      dia_vencimento INTEGER NOT NULL DEFAULT 20,
+      chave_pix TEXT NOT NULL DEFAULT 'luizfelippefagundes06@gmail.com',
+      favorecido TEXT NOT NULL DEFAULT 'Luiz Felippe Silva Fagundes',
+      prestador_nome TEXT NOT NULL DEFAULT 'Noroeste Sistemas',
+      atualizado_em TEXT NOT NULL
+    )
+  `
+  await sql`
+    CREATE TABLE IF NOT EXISTS sistema_mensalidades (
+      id TEXT PRIMARY KEY,
+      competencia TEXT NOT NULL UNIQUE,
+      label TEXT NOT NULL,
+      valor NUMERIC NOT NULL DEFAULT 500,
+      vencimento TEXT NOT NULL,
+      pago_em TEXT,
+      forma_pagamento TEXT,
+      observacao TEXT,
+      criado_em TEXT NOT NULL
+    )
+  `
+  mensalidadeSistemaPronta = true
 }

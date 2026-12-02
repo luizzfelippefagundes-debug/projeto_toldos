@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Coins,
   ShoppingBag,
+  LifeBuoy,
   type LucideIcon,
 } from "lucide-react"
 import type { Papel } from "@/lib/types"
@@ -131,6 +132,17 @@ export const gruposNavegacao: NavGroup[] = [
         href: "/relatorios",
         icon: BarChart3,
         papeis: ["financeiro"],
+      },
+    ],
+  },
+  {
+    title: "Sistema",
+    items: [
+      {
+        label: "Suporte & Mensalidade",
+        href: "/mensalidade",
+        icon: LifeBuoy,
+        donoApenas: true,
       },
     ],
   },
