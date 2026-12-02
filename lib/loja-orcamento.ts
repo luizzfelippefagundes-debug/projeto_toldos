@@ -22,7 +22,7 @@ export interface PedidoLoja {
    */
   conta?: string | null
   /** cidade: opcional, até 80 caracteres; vai para a observação do orçamento. */
-  cliente: { nome: string; telefone: string; cidade?: string }
+  cliente: { nome: string; email?: string; telefone: string; cidade?: string }
   recebimento?: string
   observacao?: string
   itens: PedidoLojaItem[]
@@ -67,6 +67,8 @@ export function validarPedidoLoja(entrada: unknown): Validacao {
 
   const c = (b.cliente ?? {}) as Record<string, unknown>
   const nome = texto(c.nome, 80)
+  const emailBruto = texto(c.email, 160).toLowerCase()
+  const email = emailBruto && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailBruto) ? emailBruto : undefined
   const telefone = texto(c.telefone, 30)
   if (nome.length < 2) return { ok: false, erro: "Informe o nome" }
   if (somenteDigitos(telefone).length < 10) return { ok: false, erro: "Informe o WhatsApp com DDD" }
@@ -97,7 +99,7 @@ export function validarPedidoLoja(entrada: unknown): Validacao {
     pedido: {
       codigo,
       conta: conta || undefined,
-      cliente: { nome, telefone, cidade: texto(c.cidade, 80) || undefined },
+      cliente: { nome, email, telefone, cidade: texto(c.cidade, 80) || undefined },
       recebimento: texto(b.recebimento, 60) || undefined,
       observacao: texto(b.observacao, 1000) || undefined,
       itens,
@@ -130,6 +132,7 @@ export function observacaoDoPedido(p: PedidoLoja) {
   return [
     `Pedido pelo site (${p.codigo})`,
     p.conta ? `Conta: ${p.conta}` : "",
+    p.cliente.email ? `E-mail: ${p.cliente.email}` : "",
     p.cliente.cidade ? `Cidade: ${p.cliente.cidade}` : "",
     p.recebimento ? `Recebimento: ${p.recebimento}` : "",
     p.observacao ? `Observação do cliente: ${p.observacao}` : "",

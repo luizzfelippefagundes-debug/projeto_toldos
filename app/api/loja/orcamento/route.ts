@@ -62,8 +62,10 @@ export async function POST(req: Request) {
     clienteId = `cli-${randomUUID().slice(0, 8)}`
     await sql`
       INSERT INTO clientes (id, nome, telefone, email, cpf, origem)
-      VALUES (${clienteId}, ${pedido.cliente.nome}, ${formatarTelefoneLoja(pedido.cliente.telefone)}, null, null, 'loja')
+      VALUES (${clienteId}, ${pedido.cliente.nome}, ${formatarTelefoneLoja(pedido.cliente.telefone)}, ${pedido.cliente.email ?? null}, null, 'loja')
     `
+  } else if (pedido.cliente.email) {
+    await sql`UPDATE clientes SET email = COALESCE(email, ${pedido.cliente.email}) WHERE id = ${clienteId}`
   }
 
   const materiaisRows = await sql`SELECT id, unidade FROM materiais`
