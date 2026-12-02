@@ -2,7 +2,7 @@
 
 import { use, useEffect, useState, useRef } from "react"
 import Link from "next/link"
-import { Printer, ArrowLeft, CheckCircle2, MessageSquare, PenTool, Eraser, Download, ShieldCheck } from "lucide-react"
+import { Printer, ArrowLeft, MessageSquare, PenTool, Eraser } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog"
 import { formatarMoeda, formatarData } from "@/lib/format"
@@ -24,6 +24,17 @@ interface ReciboData {
   observacoes: string | null
   pago_por: string | null
   criado_em: string
+  tipo_recibo?: string | null
+  valor_fixo?: number | null
+  valor_comissoes?: number | null
+  outros_acrescimos?: number | null
+  descricao_acrescimos?: string | null
+  descontos?: number | null
+  descricao_descontos?: string | null
+  referencia_periodo?: string | null
+  cargo_colaborador?: string | null
+  cpf_colaborador?: string | null
+  periodicidade_fixo?: string | null
 }
 
 interface ItemComissao {
@@ -155,31 +166,12 @@ export default function ReciboPage({
     }
   }
 
-  const enviarWhatsApp = () => {
-    if (!recibo) return
-    const total = formatarMoeda(Number(recibo.valor_total))
-    const linkRecibo = window.location.href
-    const msg = `*TOLDOS PRINT — COMPROVANTE DE BONIFICAÇÃO*\n\n` +
-      `Olá, *${recibo.colaborador_nome}*!\n` +
-      `Seu repasse de produção foi processado com sucesso.\n\n` +
-      `📄 *Recibo:* ${recibo.numero_recibo}\n` +
-      `💰 *Valor Líquido:* ${total}\n` +
-      `💳 *Forma de Pagamento:* ${recibo.forma_pagamento.toUpperCase()}\n` +
-      `📦 *Peças Produzidas:* ${itens.length} itens\n\n` +
-      `Você pode visualizar e salvar seu recibo completo no link abaixo:\n` +
-      `${linkRecibo}\n\n` +
-      `Agradecemos pela sua dedicação e pelo excelente trabalho na produção!`
-
-    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`
-    window.open(url, "_blank")
-  }
-
   if (carregando) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
         <div className="flex flex-col items-center gap-2">
           <div className="h-8 w-8 animate-spin rounded-full border-4 border-primary border-t-transparent" />
-          <p className="text-sm font-bold text-muted-foreground">Carregando recibo...</p>
+          <p className="text-sm font-bold text-muted-foreground">Carregando documento...</p>
         </div>
       </div>
     )
@@ -197,10 +189,72 @@ export default function ReciboPage({
   }
 
   const totalNum = Number(recibo.valor_total) || 0
+  const valorFixo = Number(recibo.valor_fixo) || 0
+  const valorComissoesSalvo = Number(recibo.valor_comissoes) || 0
+  const valorComissoesItens = Math.round(
+    itens.reduce((acc, i) => acc + (Number(i.valor_comissao) || 0), 0) * 100
+  ) / 100
+  const valorComissoes = valorComissoesSalvo > 0 ? valorComissoesSalvo : valorComissoesItens
+  const outrosAcrescimos = Number(recibo.outros_acrescimos) || 0
+  const descontos = Number(recibo.descontos) || 0
+  const ehContracheque =
+    recibo.tipo_recibo === "contracheque" || valorFixo > 0 || outrosAcrescimos > 0 || descontos > 0
+
+  const totalProventos = Math.round((valorFixo + valorComissoes + outrosAcrescimos) * 100) / 100
+
   const rotuloForma =
-    recibo.forma_pagamento === "pix" ? "PIX" :
-    recibo.forma_pagamento === "dinheiro" ? "Dinheiro em Espécie" :
-    recibo.forma_pagamento === "deposito" ? "Depósito Bancário / Transferência" : "Outro"
+    recibo.forma_pagamento === "pix"
+      ? "PIX"
+      : recibo.forma_pagamento === "dinheiro"
+        ? "Dinheiro em Espécie"
+        : recibo.forma_pagamento === "deposito"
+          ? "Depósito Bancário / Transferência"
+          : "Outro"
+
+  const rotuloPeriodicidade =
+    recibo.periodicidade_fixo === "semanal"
+      ? "Semanal"
+      : recibo.periodicidade_fixo === "quinzenal"
+        ? "Quinzenal"
+        : "Mensal"
+
+  const enviarWhatsApp = () => {
+    const total = formatarMoeda(totalNum)
+    const linkRecibo = window.location.href
+    const linhasDetalhe: string[] = []
+    if (valorFixo > 0) linhasDetalhe.push(`💼 *Valor Fixo (${rotuloPeriodicidade}):* ${formatarMoeda(valorFixo)}`)
+    if (valorComissoes > 0) linhasDetalhe.push(`🪙 *Bônus de Produção (${itens.length} OS):* ${formatarMoeda(valorComissoes)}`)
+    if (outrosAcrescimos > 0) {
+      linhasDetalhe.push(
+        `➕ *Acréscimos${recibo.descricao_acrescimos ? ` (${recibo.descricao_acrescimos})` : ""}:* ${formatarMoeda(outrosAcrescimos)}`
+      )
+    }
+    if (descontos > 0) {
+      linhasDetalhe.push(
+        `➖ *Descontos/Vales${recibo.descricao_descontos ? ` (${recibo.descricao_descontos})` : ""}:* -${formatarMoeda(descontos)}`
+      )
+    }
+
+    const tituloZap = ehContracheque
+      ? "*TOLDOS PRINT — CONTRACHEQUE / RECIBO DE PAGAMENTO*"
+      : "*TOLDOS PRINT — COMPROVANTE DE BONIFICAÇÃO*"
+
+    const msg =
+      `${tituloZap}\n\n` +
+      `Olá, *${recibo.colaborador_nome}*!\n` +
+      `Seu pagamento foi processado com sucesso.\n\n` +
+      `📄 *Documento:* ${recibo.numero_recibo}\n` +
+      (recibo.referencia_periodo ? `📅 *Referência:* ${recibo.referencia_periodo}\n` : "") +
+      (linhasDetalhe.length > 0 ? `${linhasDetalhe.join("\n")}\n` : "") +
+      `💰 *Valor Líquido:* ${total}\n` +
+      `💳 *Forma de Pagamento:* ${rotuloForma}\n\n` +
+      `Visualize seu documento completo no link abaixo:\n` +
+      `${linkRecibo}\n\n` +
+      `Agradecemos pela sua dedicação e pelo excelente trabalho!`
+
+    const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(msg)}`
+    window.open(url, "_blank")
+  }
 
   return (
     <div className="min-h-screen bg-slate-100/80 dark:bg-slate-950/80 py-4 sm:py-8 px-2 sm:px-4">
@@ -212,7 +266,7 @@ export default function ReciboPage({
           </Link>
           <div className="h-4 w-px bg-border" />
           <span className="font-black text-sm text-foreground tracking-tight">
-            Recibo {recibo.numero_recibo}
+            {ehContracheque ? "Contracheque" : "Recibo"} {recibo.numero_recibo}
           </span>
         </div>
 
@@ -246,12 +300,12 @@ export default function ReciboPage({
             className="bg-primary text-primary-foreground shadow-xs font-bold"
           >
             <Printer className="mr-1.5 h-4 w-4" />
-            Imprimir Recibo (A4)
+            {ehContracheque ? "Imprimir Contracheque (A4)" : "Imprimir Recibo (A4)"}
           </Button>
         </div>
       </div>
 
-      {/* Folha de Recibo A4 Oficial */}
+      {/* Folha Oficial A4 */}
       <div className="recibo-sheet mx-auto max-w-4xl bg-white text-slate-950 p-6 sm:p-10 rounded-2xl border border-slate-300 shadow-md">
         {/* Cabeçalho da Empresa */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b-2 border-slate-900 pb-5">
@@ -280,29 +334,46 @@ export default function ReciboPage({
 
           <div className="text-left sm:text-right flex flex-col items-start sm:items-end">
             <span className="inline-block rounded-md bg-slate-900 text-white px-3 py-1 text-xs font-black tracking-wider uppercase">
-              Recibo de Bonificação
+              {ehContracheque ? "Contracheque / Recibo RH" : "Recibo de Bonificação"}
             </span>
             <span className="text-lg font-black text-slate-900 mt-1.5 tracking-tight">
               {recibo.numero_recibo}
             </span>
+            {recibo.referencia_periodo && (
+              <span className="text-xs font-bold text-slate-800">
+                Competência: {recibo.referencia_periodo}
+              </span>
+            )}
             <span className="text-xs text-slate-600 font-medium">
               Emissão: {formatarData(recibo.criado_em)}
             </span>
           </div>
         </div>
 
-        {/* Informações do Pagamento e Colaborador */}
+        {/* Informações do Colaborador e Pagamento */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 my-6 bg-slate-50 p-4 rounded-xl border border-slate-200">
           <div>
             <span className="text-[10px] uppercase font-black tracking-wider text-slate-500 block">
-              Favorecido / Colaborador:
+              Colaborador / Favorecido:
             </span>
             <p className="text-base font-black text-slate-950 mt-0.5">
               {recibo.colaborador_nome}
             </p>
-            {recibo.periodo_inicio && recibo.periodo_fim && (
+            <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-1 text-xs text-slate-600 font-medium">
+              {recibo.cargo_colaborador && (
+                <span>
+                  Função: <strong className="text-slate-800">{recibo.cargo_colaborador}</strong>
+                </span>
+              )}
+              {recibo.cpf_colaborador && (
+                <span>
+                  CPF: <strong className="text-slate-800">{recibo.cpf_colaborador}</strong>
+                </span>
+              )}
+            </div>
+            {!recibo.referencia_periodo && recibo.periodo_inicio && recibo.periodo_fim && (
               <p className="text-xs text-slate-600 font-medium mt-1">
-                Período de Produção: {formatarData(recibo.periodo_inicio)} até {formatarData(recibo.periodo_fim)}
+                Período: {formatarData(recibo.periodo_inicio)} até {formatarData(recibo.periodo_fim)}
               </p>
             )}
           </div>
@@ -316,72 +387,196 @@ export default function ReciboPage({
               {rotuloForma}
             </p>
             <p className="text-xs text-slate-600 font-medium mt-1">
-              Responsável pelo Repasse: {recibo.pago_por || "Administração"}
+              Responsável pelo Pagamento: {recibo.pago_por || "Administração"}
             </p>
           </div>
         </div>
 
-        {/* Tabela Discriminada de Serviços Produzidos */}
-        <div className="my-6">
-          <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2.5 flex items-center justify-between">
-            <span>Discriminação dos Serviços Produzidos ({itens.length} itens):</span>
-            <span className="text-[11px] font-bold text-slate-500">Valores integrais por colaborador</span>
-          </h2>
+        {/* Demonstrativo de Contracheque (Proventos x Descontos) */}
+        {ehContracheque && (
+          <div className="my-6">
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2.5 flex items-center justify-between">
+              <span>Demonstrativo de Pagamento (Proventos & Descontos)</span>
+              {recibo.referencia_periodo && (
+                <span className="text-[11px] font-bold text-slate-500">
+                  Ref.: {recibo.referencia_periodo}
+                </span>
+              )}
+            </h2>
 
-          <div className="overflow-x-auto rounded-xl border border-slate-200">
-            <table className="w-full text-left text-xs text-slate-900">
-              <thead className="bg-slate-100 text-[10px] uppercase tracking-wider font-black text-slate-600 border-b border-slate-200">
-                <tr>
-                  <th className="py-2.5 px-3">Item / Data</th>
-                  <th className="py-2.5 px-3">OS / Pedido</th>
-                  <th className="py-2.5 px-3">Cliente</th>
-                  <th className="py-2.5 px-3">Serviço / Produto</th>
-                  <th className="py-2.5 px-3 text-right">Valor da OS</th>
-                  <th className="py-2.5 px-3 text-right">Bônus Ganho</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {itens.map((item, idx) => (
-                  <tr key={item.id} className={idx % 2 === 0 ? "bg-white" : "bg-slate-50/50"}>
-                    <td className="py-2 px-3 text-slate-500 font-medium">
-                      {formatarData(item.criado_em)}
+            <div className="overflow-x-auto rounded-xl border-2 border-slate-300">
+              <table className="w-full text-left text-xs text-slate-900">
+                <thead className="bg-slate-900 text-[10px] uppercase tracking-wider font-black text-white">
+                  <tr>
+                    <th className="py-2.5 px-3 w-16">Cód.</th>
+                    <th className="py-2.5 px-3">Descrição</th>
+                    <th className="py-2.5 px-3">Referência</th>
+                    <th className="py-2.5 px-3 text-right">Proventos (+)</th>
+                    <th className="py-2.5 px-3 text-right">Descontos (-)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
+                  {valorFixo > 0 && (
+                    <tr className="bg-white">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-500">001</td>
+                      <td className="py-2.5 px-3 font-bold text-slate-950">
+                        Salário / Remuneração Fixa
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">{rotuloPeriodicidade}</td>
+                      <td className="py-2.5 px-3 text-right font-black text-emerald-800">
+                        {formatarMoeda(valorFixo)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400">—</td>
+                    </tr>
+                  )}
+
+                  {valorComissoes > 0 && (
+                    <tr className="bg-slate-50/70">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-500">002</td>
+                      <td className="py-2.5 px-3 font-bold text-slate-950">
+                        Bônus / Comissões de Produção
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        {itens.length > 0 ? `${itens.length} OS discriminadas abaixo` : "Produção"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-black text-emerald-800">
+                        {formatarMoeda(valorComissoes)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400">—</td>
+                    </tr>
+                  )}
+
+                  {outrosAcrescimos > 0 && (
+                    <tr className="bg-white">
+                      <td className="py-2.5 px-3 font-mono font-bold text-slate-500">003</td>
+                      <td className="py-2.5 px-3 font-bold text-slate-950">
+                        Outros Acréscimos / Extras
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-600">
+                        {recibo.descricao_acrescimos || "Hora extra / Ajuda de custo"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right font-black text-emerald-800">
+                        {formatarMoeda(outrosAcrescimos)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400">—</td>
+                    </tr>
+                  )}
+
+                  {descontos > 0 && (
+                    <tr className="bg-rose-50/60">
+                      <td className="py-2.5 px-3 font-mono font-bold text-rose-600">101</td>
+                      <td className="py-2.5 px-3 font-bold text-rose-950">
+                        Descontos / Vales / Adiantamentos
+                      </td>
+                      <td className="py-2.5 px-3 text-rose-800">
+                        {recibo.descricao_descontos || "Adiantamento / Vale"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-slate-400">—</td>
+                      <td className="py-2.5 px-3 text-right font-black text-rose-700">
+                        - {formatarMoeda(descontos)}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+                <tfoot className="bg-slate-100 border-t-2 border-slate-300">
+                  <tr className="text-xs font-bold text-slate-700">
+                    <td colSpan={3} className="py-2 px-3 text-right uppercase">
+                      Totais de Proventos e Descontos:
                     </td>
-                    <td className="py-2 px-3 font-bold text-slate-950">
-                      OS #{item.numero}
+                    <td className="py-2 px-3 text-right text-emerald-800 font-black">
+                      {formatarMoeda(totalProventos)}
                     </td>
-                    <td className="py-2 px-3 font-medium text-slate-800">
-                      {item.cliente_nome}
-                    </td>
-                    <td className="py-2 px-3 text-slate-700">
-                      {item.produto_nome}
-                    </td>
-                    <td className="py-2 px-3 text-right font-medium text-slate-600">
-                      {formatarMoeda(Number(item.valor_pedido) || 0)}
-                    </td>
-                    <td className="py-2 px-3 text-right font-black text-emerald-800">
-                      {formatarMoeda(Number(item.valor_comissao) || 0)}
+                    <td className="py-2 px-3 text-right text-rose-700 font-black">
+                      {descontos > 0 ? `- ${formatarMoeda(descontos)}` : "R$ 0,00"}
                     </td>
                   </tr>
-                ))}
-              </tbody>
-              <tfoot className="bg-slate-100 font-black border-t-2 border-slate-300">
-                <tr>
-                  <td colSpan={5} className="py-3 px-3 text-right uppercase text-slate-800">
-                    Total Líquido da Bonificação:
-                  </td>
-                  <td className="py-3 px-3 text-right text-base text-slate-950 font-black">
-                    {formatarMoeda(totalNum)}
-                  </td>
-                </tr>
-              </tfoot>
-            </table>
+                  <tr className="bg-slate-900 text-white font-black">
+                    <td colSpan={3} className="py-3 px-3 text-right uppercase text-xs tracking-wider">
+                      Valor Líquido a Receber:
+                    </td>
+                    <td colSpan={2} className="py-3 px-3 text-right text-lg">
+                      {formatarMoeda(totalNum)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
           </div>
-        </div>
+        )}
+
+        {/* Tabela Discriminada de Serviços Produzidos (quando houver comissões incluídas) */}
+        {itens.length > 0 && (
+          <div className="my-6">
+            <h2 className="text-xs font-black uppercase tracking-wider text-slate-700 mb-2.5 flex items-center justify-between">
+              <span>Discriminação dos Serviços Produzidos ({itens.length} itens):</span>
+              <span className="text-[11px] font-bold text-slate-500">Valores integrais por colaborador</span>
+            </h2>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-xs text-slate-900">
+                <thead className="bg-slate-100 text-[10px] uppercase tracking-wider font-black text-slate-600 border-b border-slate-200">
+                  <tr>
+                    <th className="py-2.5 px-3">Item / Data</th>
+                    <th className="py-2.5 px-3">OS / Pedido</th>
+                    <th className="py-2.5 px-3">Cliente</th>
+                    <th className="py-2.5 px-3">Serviço / Produto</th>
+                    <th className="py-2.5 px-3 text-right">Valor da OS</th>
+                    <th className="py-2.5 px-3 text-right">Bônus Ganho</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {itens.map((item, idx) => (
+                    <tr key={item.id} className={idx % 2 === 0 ? "bg-white" : "bg-slate-50/50"}>
+                      <td className="py-2 px-3 text-slate-500 font-medium">
+                        {formatarData(item.criado_em)}
+                      </td>
+                      <td className="py-2 px-3 font-bold text-slate-950">
+                        OS #{item.numero}
+                      </td>
+                      <td className="py-2 px-3 font-medium text-slate-800">
+                        {item.cliente_nome}
+                      </td>
+                      <td className="py-2 px-3 text-slate-700">
+                        {item.produto_nome}
+                      </td>
+                      <td className="py-2 px-3 text-right font-medium text-slate-600">
+                        {formatarMoeda(Number(item.valor_pedido) || 0)}
+                      </td>
+                      <td className="py-2 px-3 text-right font-black text-emerald-800">
+                        {formatarMoeda(Number(item.valor_comissao) || 0)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+                <tfoot className="bg-slate-100 font-black border-t-2 border-slate-300">
+                  <tr>
+                    <td colSpan={5} className="py-2.5 px-3 text-right uppercase text-slate-800">
+                      Subtotal de Bonificações de Produção:
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-sm text-slate-950 font-black">
+                      {formatarMoeda(valorComissoes)}
+                    </td>
+                  </tr>
+                </tfoot>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* Observações registradas (se houver) */}
+        {recibo.observacoes && (
+          <div className="my-4 p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
+            <span className="font-bold uppercase tracking-wider text-[10px] text-slate-500 block">
+              Observações:
+            </span>
+            <p className="mt-0.5 font-medium">{recibo.observacoes}</p>
+          </div>
+        )}
 
         {/* Destaque do Valor por Extenso */}
         <div className="my-5 p-3.5 rounded-xl bg-amber-50 border border-amber-200/80 text-amber-950 text-xs">
           <span className="font-bold uppercase tracking-wider text-[10px] text-amber-800 block">
-            Importância Líquida:
+            Importância Líquida Recebida:
           </span>
           <p className="text-sm font-black mt-0.5">
             {formatarMoeda(totalNum)} ({recibo.valor_extenso || "valor por extenso"})
@@ -392,8 +587,14 @@ export default function ReciboPage({
         <div className="my-6 text-justify text-xs text-slate-700 leading-relaxed bg-slate-50/80 p-4 rounded-xl border border-slate-200">
           <p>
             Declaro ter recebido da empresa <strong>{empresa?.nome || "TOLDOSPRINT"}</strong> a importância líquida de{" "}
-            <strong>{formatarMoeda(totalNum)} ({recibo.valor_extenso})</strong>, através de <strong>{rotuloForma}</strong>,
-            referente à bonificação por produtividade das ordens de serviço acima discriminadas, dando à referida empresa plena, rasa e irrevogável quitação de todos os valores decorrentes da fabricação dos referidos serviços.
+            <strong>
+              {formatarMoeda(totalNum)} ({recibo.valor_extenso})
+            </strong>
+            , através de <strong>{rotuloForma}</strong>, referente{" "}
+            {ehContracheque
+              ? "à remuneração fixa, bonificações por produtividade e demais lançamentos discriminados neste demonstrativo de pagamento"
+              : "à bonificação por produtividade das ordens de serviço acima discriminadas"}
+            {recibo.referencia_periodo ? ` (Competência: ${recibo.referencia_periodo})` : ""}, dando à referida empresa plena, geral e irrevogável quitação dos valores pagos neste recibo.
           </p>
         </div>
 
@@ -408,7 +609,7 @@ export default function ReciboPage({
             <span className="text-xs font-black text-slate-900 mt-1 uppercase">
               {empresa?.nome || "TOLDOSPRINT"}
             </span>
-            <span className="text-[10px] text-slate-500">Administração & Repasses</span>
+            <span className="text-[10px] text-slate-500">Administração & RH</span>
           </div>
 
           {/* Assinatura do Colaborador (Física ou Digital) */}
@@ -443,7 +644,7 @@ export default function ReciboPage({
 
         {/* Rodapé do Recibo */}
         <div className="mt-8 pt-4 border-t border-slate-100 flex items-center justify-center text-[10px] text-slate-400">
-          <span>Sistema Integrado Toldos Print • Via Única</span>
+          <span>Sistema Integrado Toldos Print • Departamento de RH • Via Única</span>
         </div>
       </div>
 
@@ -510,7 +711,7 @@ export default function ReciboPage({
               disabled={!temTraco || salvandoAssinatura}
               className="bg-primary text-primary-foreground font-bold"
             >
-              {salvandoAssinatura ? "Salvando..." : "Confirmar e Gravar no Recibo"}
+              {salvandoAssinatura ? "Salvando..." : "Confirmar e Gravar no Documento"}
             </Button>
           </DialogFooter>
         </DialogContent>

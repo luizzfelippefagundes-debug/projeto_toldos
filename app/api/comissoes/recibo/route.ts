@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server"
 import { getSql } from "@/lib/db"
+import { garantirColunasRh } from "@/lib/migracoes"
 
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url)
     const colaborador = searchParams.get("colaborador")
+    await garantirColunasRh()
     const sql = getSql()
 
     let rows: any[] = []

@@ -6,6 +6,7 @@ let conversasBotProntas = false
 let assinaturasOsProntas = false
 let clientesCpfPronto = false
 let pedidosRapidosProntos = false
+let rhContrachequePronto = false
 
 // Colunas novas em tabelas que já existem em produção. Também estão em
 // scripts/migrate.sql; rodar aqui (uma vez por instância) evita depender de
@@ -95,4 +96,27 @@ export async function garantirTabelaConversasBot() {
     )
   `
   conversasBotProntas = true
+}
+
+export async function garantirColunasRh() {
+  if (rhContrachequePronto) return
+  const sql = getSql()
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS salario_fixo NUMERIC DEFAULT 0`
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS periodicidade_fixo TEXT DEFAULT 'mensal'`
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS cargo TEXT`
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS cpf TEXT`
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS chave_pix TEXT`
+
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS tipo_recibo TEXT DEFAULT 'comissao'`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS valor_fixo NUMERIC DEFAULT 0`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS valor_comissoes NUMERIC DEFAULT 0`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS outros_acrescimos NUMERIC DEFAULT 0`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS descricao_acrescimos TEXT`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS descontos NUMERIC DEFAULT 0`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS descricao_descontos TEXT`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS referencia_periodo TEXT`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS cargo_colaborador TEXT`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS cpf_colaborador TEXT`
+  await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS periodicidade_fixo TEXT`
+  rhContrachequePronto = true
 }

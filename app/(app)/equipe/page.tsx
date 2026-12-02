@@ -49,6 +49,9 @@ import {
   TrendingUp,
   TrendingDown,
   Award,
+  Briefcase,
+  Pencil,
+  UserPlus,
 } from "lucide-react"
 import { toast } from "sonner"
 import Link from "next/link"
@@ -116,6 +119,46 @@ interface ElegibilidadeItem {
   imagemUrl?: string
   recebe_bonus: boolean
   comissao_padrao_percent: number
+  salario_fixo?: number
+  periodicidade_fixo?: "mensal" | "quinzenal" | "semanal" | string
+  cargo?: string
+  cpf?: string
+  chave_pix?: string
+}
+
+function sugerirCompetencia(periodicidade?: string) {
+  const agora = new Date()
+  const meses = [
+    "Janeiro",
+    "Fevereiro",
+    "Março",
+    "Abril",
+    "Maio",
+    "Junho",
+    "Julho",
+    "Agosto",
+    "Setembro",
+    "Outubro",
+    "Novembro",
+    "Dezembro",
+  ]
+  if (periodicidade === "semanal") {
+    const { inicio, fim } = obterInicioEFimSemana(agora)
+    const fmt = (d: Date) =>
+      `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`
+    return `Semana ${fmt(inicio)} a ${fmt(fim)}/${agora.getFullYear()}`
+  }
+  if (periodicidade === "quinzenal") {
+    const quinzena = agora.getDate() <= 15 ? "1ª Quinzena" : "2ª Quinzena"
+    return `${quinzena} — ${meses[agora.getMonth()]}/${agora.getFullYear()}`
+  }
+  return `${meses[agora.getMonth()]}/${agora.getFullYear()}`
+}
+
+function rotuloPeriodicidadeCurto(p?: string) {
+  if (p === "semanal") return "Semanal"
+  if (p === "quinzenal") return "Quinzenal"
+  return "Mensal"
 }
 
 const corPapel: Record<string, string> = {
@@ -240,9 +283,22 @@ export default function EquipePage() {
   const [filtroColaborador, setFiltroColaborador] = useState<string>("todos")
   const [buscaHistorico, setBuscaHistorico] = useState("")
 
-  // Modal de Pagamento
+  // Modal de Pagamento / Contracheque RH
   const [modalPagamento, setModalPagamento] = useState<{
     colaborador: ResumoColaborador
+    colaboradorId?: string
+    cargo: string
+    cpf: string
+    chavePix: string
+    periodicidadeFixo: "mensal" | "quinzenal" | "semanal"
+    incluirFixo: boolean
+    valorFixo: string
+    incluirComissoes: boolean
+    outrosAcrescimos: string
+    descricaoAcrescimos: string
+    descontos: string
+    descricaoDescontos: string
+    referenciaPeriodo: string
     lancarFinanceiro: boolean
     formaPagamento: "pix" | "dinheiro" | "deposito" | "outro"
     tipoAssinatura: "fisica" | "digital"
@@ -250,11 +306,128 @@ export default function EquipePage() {
   } | null>(null)
   const [salvandoPagamento, setSalvandoPagamento] = useState(false)
 
+  // Modal de Ficha de RH / Valor Fixo do Colaborador
+  const [modalFichaRh, setModalFichaRh] = useState<{
+    colaborador_id?: string
+    colaborador_nome: string
+    novoCadastro?: boolean
+    salario_fixo: string
+    periodicidade_fixo: "mensal" | "quinzenal" | "semanal"
+    cargo: string
+    cpf: string
+    chave_pix: string
+    recebe_bonus: boolean
+  } | null>(null)
+  const [salvandoFichaRh, setSalvandoFichaRh] = useState(false)
+  const [mostrarTodosRh, setMostrarTodosRh] = useState(false)
+
   // Modal de Elegibilidade de Bônus (Quem Recebe Bônus)
   const [dialogElegibilidadeAberto, setDialogElegibilidadeAberto] = useState(false)
   const [listaElegibilidade, setListaElegibilidade] = useState<ElegibilidadeItem[]>([])
   const [carregandoElegibilidade, setCarregandoElegibilidade] = useState(false)
   const [salvandoElegibilidade, setSalvandoElegibilidade] = useState(false)
+
+  const mapaRhPorNome = useMemo(() => {
+    const mapa = new Map<string, ElegibilidadeItem>()
+    listaElegibilidade.forEach((item) => {
+      mapa.set(item.colaborador_nome.toLowerCase().trim(), item)
+    })
+    return mapa
+  }, [listaElegibilidade])
+
+  const abrirModalContracheque = useCallback(
+    (
+      colabNome: string,
+      opts?: {
+        forcarFixo?: boolean
+        resumo?: ResumoColaborador
+      }
+    ) => {
+      const ficha = mapaRhPorNome.get(colabNome.toLowerCase().trim())
+      const resumoExistente =
+        opts?.resumo ||
+        resumoColaboradores.find(
+          (r) => r.colaborador_nome.toLowerCase().trim() === colabNome.toLowerCase().trim()
+        ) || {
+          colaborador_nome: colabNome,
+          total_pendente: 0,
+          total_pago: 0,
+          quantidade_pecas: 0,
+          quantidade_pendente: 0,
+          comissoes_pendentes_ids: [],
+        }
+
+      const salarioFixoNum = Number(ficha?.salario_fixo) || 0
+      const periodicidade = (
+        ficha?.periodicidade_fixo === "semanal" || ficha?.periodicidade_fixo === "quinzenal"
+          ? ficha.periodicidade_fixo
+          : "mensal"
+      ) as "mensal" | "quinzenal" | "semanal"
+
+      const temPendentes = resumoExistente.total_pendente > 0
+      const incluirFixoPadrao = opts?.forcarFixo ? true : salarioFixoNum > 0
+
+      setModalPagamento({
+        colaborador: resumoExistente,
+        colaboradorId: ficha?.colaborador_id,
+        cargo: ficha?.cargo || "",
+        cpf: ficha?.cpf || "",
+        chavePix: ficha?.chave_pix || "",
+        periodicidadeFixo: periodicidade,
+        incluirFixo: incluirFixoPadrao,
+        valorFixo: salarioFixoNum > 0 ? String(salarioFixoNum) : "",
+        incluirComissoes: temPendentes,
+        outrosAcrescimos: "",
+        descricaoAcrescimos: "",
+        descontos: "",
+        descricaoDescontos: "",
+        referenciaPeriodo: sugerirCompetencia(incluirFixoPadrao ? periodicidade : "semanal"),
+        lancarFinanceiro: true,
+        formaPagamento: "pix",
+        tipoAssinatura: "fisica",
+        observacao: "",
+      })
+    },
+    [mapaRhPorNome, resumoColaboradores]
+  )
+
+  const salvarFichaRh = async () => {
+    if (!modalFichaRh) return
+    const nomeLimpo = modalFichaRh.colaborador_nome.trim()
+    if (!nomeLimpo) {
+      toast.error("Informe o nome do colaborador.")
+      return
+    }
+    const valorNum = Number(String(modalFichaRh.salario_fixo).replace(",", ".")) || 0
+    setSalvandoFichaRh(true)
+    try {
+      const res = await fetch("/api/comissoes/elegibilidade", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          colaborador_id: modalFichaRh.colaborador_id,
+          colaborador_nome: nomeLimpo,
+          salario_fixo: valorNum,
+          periodicidade_fixo: modalFichaRh.periodicidade_fixo,
+          cargo: modalFichaRh.cargo,
+          cpf: modalFichaRh.cpf,
+          chave_pix: modalFichaRh.chave_pix,
+          recebe_bonus: modalFichaRh.recebe_bonus,
+        }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || "Erro ao salvar ficha de RH")
+      }
+      toast.success(`Valor fixo e ficha RH de ${nomeLimpo} salvos!`)
+      setModalFichaRh(null)
+      carregarElegibilidade()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao salvar ficha de RH.")
+    } finally {
+      setSalvandoFichaRh(false)
+    }
+  }
 
   const carregarElegibilidade = useCallback(async () => {
     setCarregandoElegibilidade(true)
@@ -548,9 +721,10 @@ export default function EquipePage() {
 
       carregarDadosComissoes()
       carregarTodosRecibos()
+      carregarElegibilidade()
     }
     carregarMeuExtrato()
-  }, [carregarDadosComissoes, carregarMeuExtrato, carregarTodosRecibos, isOperador])
+  }, [carregarDadosComissoes, carregarElegibilidade, carregarMeuExtrato, carregarTodosRecibos, isOperador])
 
   async function atualizarTelefonesProducao(novos: string[]) {
     setSalvandoTelefones(true)
@@ -620,31 +794,65 @@ export default function EquipePage() {
     }
   }
 
-  // Ação de Pagamento de Comissões e Emissão de Recibo
+  // Ação de Pagamento / Emissão de Contracheque e Recibo
   async function confirmarPagamento() {
     if (!modalPagamento) return
+    const valorFixoNum = modalPagamento.incluirFixo
+      ? Math.max(0, Number(String(modalPagamento.valorFixo).replace(",", ".")) || 0)
+      : 0
+    const outrosAcrescimosNum = Math.max(
+      0,
+      Number(String(modalPagamento.outrosAcrescimos).replace(",", ".")) || 0
+    )
+    const descontosNum = Math.max(
+      0,
+      Number(String(modalPagamento.descontos).replace(",", ".")) || 0
+    )
+    const totalComissoesNum = modalPagamento.incluirComissoes
+      ? Number(modalPagamento.colaborador.total_pendente) || 0
+      : 0
+
+    if (valorFixoNum + totalComissoesNum + outrosAcrescimosNum <= 0) {
+      toast.error("Informe um valor fixo, acréscimo ou inclua as comissões pendentes.")
+      return
+    }
+
     setSalvandoPagamento(true)
     try {
       const res = await fetch("/api/comissoes/pagar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          comissao_ids: modalPagamento.colaborador.comissoes_pendentes_ids || [],
+          comissao_ids: modalPagamento.incluirComissoes
+            ? modalPagamento.colaborador.comissoes_pendentes_ids || []
+            : [],
+          incluir_comissoes: modalPagamento.incluirComissoes,
+          colaborador_id: modalPagamento.colaboradorId,
           colaborador_nome: modalPagamento.colaborador.colaborador_nome,
           forma_pagamento: modalPagamento.formaPagamento,
           tipo_assinatura: modalPagamento.tipoAssinatura,
           criar_lancamento_financeiro: modalPagamento.lancarFinanceiro,
           observacao: modalPagamento.observacao,
+          valor_fixo: valorFixoNum,
+          periodicidade_fixo: modalPagamento.periodicidadeFixo,
+          outros_acrescimos: outrosAcrescimosNum,
+          descricao_acrescimos: modalPagamento.descricaoAcrescimos,
+          descontos: descontosNum,
+          descricao_descontos: modalPagamento.descricaoDescontos,
+          referencia_periodo: modalPagamento.referenciaPeriodo,
+          cargo_colaborador: modalPagamento.cargo,
+          cpf_colaborador: modalPagamento.cpf,
         }),
       })
 
       if (!res.ok) {
         const errData = await res.json().catch(() => ({}))
-        throw new Error(errData.error || errData.message || "Erro ao registrar pagamento de comissões.")
+        throw new Error(errData.error || errData.message || "Erro ao registrar pagamento e gerar contracheque.")
       }
       const data = await res.json()
+      const labelDoc = data.tipoRecibo === "contracheque" ? "Contracheque" : "Recibo"
       toast.success(
-        `✓ Pagamento registrado! Recibo ${data.numeroRecibo || ""} gerado com sucesso.`,
+        `✓ Pagamento registrado! ${labelDoc} ${data.numeroRecibo || ""} pronto para imprimir e assinar.`,
         { duration: 5000 }
       )
       const reciboId = data.reciboId
@@ -656,7 +864,7 @@ export default function EquipePage() {
         router.push(`/equipe/recibo/${reciboId}`)
       }
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : "Erro ao registrar pagamento de comissões."
+      const msg = err instanceof Error ? err.message : "Erro ao registrar pagamento."
       toast.error(msg)
     } finally {
       setSalvandoPagamento(false)
@@ -1234,6 +1442,8 @@ export default function EquipePage() {
                   (c) => c.colaborador_nome === colab.colaborador_nome && c.status === "pendente"
                 )
                 const isExpandido = expandidos[colab.colaborador_nome] ?? false
+                const fichaRhColab = mapaRhPorNome.get(colab.colaborador_nome.toLowerCase().trim())
+                const fixoColab = Number(fichaRhColab?.salario_fixo) || 0
 
                 return (
                   <div
@@ -1266,8 +1476,13 @@ export default function EquipePage() {
                               </span>
                             )}
                           </div>
-                          <p className="text-[11px] text-muted-foreground mt-0.5 truncate">
-                            Histórico: R$ {colab.totalHistorico.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+                          <p className="text-[11px] text-muted-foreground mt-0.5 truncate flex items-center gap-2 flex-wrap">
+                            <span>Histórico: R$ {colab.totalHistorico.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
+                            {fixoColab > 0 && (
+                              <span className="inline-flex items-center gap-1 rounded-md bg-blue-500/15 text-blue-700 dark:text-blue-300 px-1.5 py-0.5 text-[10px] font-black">
+                                💼 Fixo: {formatarMoeda(fixoColab)}/{rotuloPeriodicidadeCurto(fichaRhColab?.periodicidade_fixo).slice(0, 3).toLowerCase()}
+                              </span>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -1320,22 +1535,18 @@ export default function EquipePage() {
 
                       {/* 3. Ações (Coluna 3 à direita) */}
                       <div className="flex items-center gap-1.5 flex-wrap justify-end justify-self-end w-full md:w-auto">
-                        {colab.total_pendente > 0 && (
+                        {(colab.total_pendente > 0 || fixoColab > 0) && (
                           <Button
                             size="sm"
                             onClick={() =>
-                              setModalPagamento({
-                                colaborador: colab,
-                                lancarFinanceiro: true,
-                                formaPagamento: "pix",
-                                tipoAssinatura: "fisica",
-                                observacao: `Pagamento semanal de bônus de produção (${colab.quantidade_pendente} peças)`,
+                              abrirModalContracheque(colab.colaborador_nome, {
+                                resumo: colab,
                               })
                             }
                             className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs gap-1.5 shadow-xs"
                           >
                             <Receipt className="h-3.5 w-3.5" />
-                            <span>🧾 Pagar & Emitir Recibo</span>
+                            <span>{fixoColab > 0 ? "🧾 Contracheque / Pagar" : "🧾 Pagar & Emitir Recibo"}</span>
                           </Button>
                         )}
 
@@ -1431,6 +1642,232 @@ export default function EquipePage() {
                 )
               })
             )}
+          </div>
+
+          {/* SEÇÃO RH: FOLHA & VALOR FIXO DOS COLABORADORES (CONTRACHEQUE) */}
+          <div className="rounded-2xl border-2 border-blue-500/30 bg-card p-4 sm:p-5 shadow-sm flex flex-col gap-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-border/70 pb-3.5">
+              <div className="flex items-start gap-3">
+                <div className="h-10 w-10 rounded-xl bg-blue-500/15 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                  <Briefcase className="h-5 w-5" />
+                </div>
+                <div>
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <h2 className="text-sm sm:text-base font-black uppercase tracking-wider text-foreground">
+                      Folha & Valor Fixo dos Colaboradores (RH)
+                    </h2>
+                    <span className="rounded-full bg-blue-500/15 text-blue-700 dark:text-blue-300 px-2 py-0.5 text-[10px] font-black">
+                      Contracheque A4
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Defina o valor fixo (mensal, quinzenal ou semanal) de cada colaborador e emita o contracheque pronto para imprimir, assinar e pagar.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 flex-wrap">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setMostrarTodosRh((v) => !v)}
+                  className="text-xs font-bold gap-1.5"
+                >
+                  <Users2 className="h-3.5 w-3.5" />
+                  <span>
+                    {mostrarTodosRh
+                      ? "Mostrar só equipe ativa"
+                      : `Ver todos (${listaElegibilidade.length})`}
+                  </span>
+                </Button>
+
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() =>
+                    setModalFichaRh({
+                      colaborador_nome: "",
+                      novoCadastro: true,
+                      salario_fixo: "",
+                      periodicidade_fixo: "mensal",
+                      cargo: "",
+                      cpf: "",
+                      chave_pix: "",
+                      recebe_bonus: true,
+                    })
+                  }
+                  className="text-xs font-bold gap-1.5 border-blue-500/40 text-blue-700 dark:text-blue-300 hover:bg-blue-500/10"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  <span>Novo Colaborador RH</span>
+                </Button>
+              </div>
+            </div>
+
+            {(() => {
+              const listaFiltradaRh = listaElegibilidade.filter((item) => {
+                if (mostrarTodosRh) return true
+                return (
+                  item.recebe_bonus ||
+                  (Number(item.salario_fixo) || 0) > 0 ||
+                  item.papel !== "dono"
+                )
+              })
+
+              const totalFolhaFixa = listaFiltradaRh.reduce(
+                (acc, item) => acc + (Number(item.salario_fixo) || 0),
+                0
+              )
+
+              if (carregandoElegibilidade && listaElegibilidade.length === 0) {
+                return (
+                  <div className="py-8 text-center text-xs text-muted-foreground flex items-center justify-center gap-2">
+                    <RefreshCw className="h-4 w-4 animate-spin text-primary" />
+                    Carregando ficha de RH da equipe...
+                  </div>
+                )
+              }
+
+              if (listaFiltradaRh.length === 0) {
+                return (
+                  <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
+                    Nenhum colaborador listado ainda. Clique em <strong>&quot;Ver todos&quot;</strong> ou em <strong>&quot;Novo Colaborador RH&quot;</strong> para cadastrar o salário fixo.
+                  </div>
+                )
+              }
+
+              return (
+                <div className="flex flex-col gap-3">
+                  {/* Resumo rápido da folha fixa */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/40 border border-border/70 px-3.5 py-2.5 text-xs">
+                    <span className="text-muted-foreground font-semibold">
+                      Colaboradores na folha:{" "}
+                      <strong className="text-foreground">{listaFiltradaRh.length}</strong>
+                    </span>
+                    <span className="text-muted-foreground font-semibold">
+                      Soma dos valores fixos configurados:{" "}
+                      <strong className="text-blue-600 dark:text-blue-400 font-black">
+                        {formatarMoeda(totalFolhaFixa)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {/* Lista de Colaboradores com Fixo + Bônus + Botão Contracheque */}
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                    {listaFiltradaRh.map((item) => {
+                      const resumoColab = resumoColaboradores.find(
+                        (r) =>
+                          r.colaborador_nome.toLowerCase().trim() ===
+                          item.colaborador_nome.toLowerCase().trim()
+                      )
+                      const valorFixoNum = Number(item.salario_fixo) || 0
+                      const bonusPendente = Number(resumoColab?.total_pendente) || 0
+                      const totalPrevisto = Math.round((valorFixoNum + bonusPendente) * 100) / 100
+
+                      return (
+                        <div
+                          key={`rh-${item.colaborador_id || item.colaborador_nome}`}
+                          className="rounded-xl border border-border bg-background/80 p-3.5 flex flex-col gap-3 hover:border-blue-500/40 transition-all"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <Avatar nome={item.colaborador_nome} imagemUrl={item.imagemUrl || ""} />
+                              <div className="min-w-0">
+                                <h3 className="font-black text-sm text-foreground truncate">
+                                  {item.colaborador_nome}
+                                </h3>
+                                <p className="text-[11px] text-muted-foreground truncate">
+                                  {item.cargo || rotuloPapel[item.papel] || "Colaborador"}
+                                  {item.cpf ? ` • CPF ${item.cpf}` : ""}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="rounded-full bg-muted text-muted-foreground text-[10px] font-bold px-2 py-0.5 shrink-0">
+                              {rotuloPeriodicidadeCurto(item.periodicidade_fixo)}
+                            </span>
+                          </div>
+
+                          {/* 3 Valores: Fixo + Bônus = Total Contracheque */}
+                          <div className="grid grid-cols-3 gap-2">
+                            <div className="rounded-lg bg-blue-500/10 border border-blue-500/20 p-2 text-center">
+                              <span className="text-[9px] uppercase font-black text-blue-700 dark:text-blue-300 block">
+                                Valor Fixo
+                              </span>
+                              <span className="text-xs sm:text-sm font-black text-foreground block mt-0.5">
+                                {valorFixoNum > 0 ? formatarMoeda(valorFixoNum) : "Não definido"}
+                              </span>
+                            </div>
+
+                            <div className="rounded-lg bg-emerald-500/10 border border-emerald-500/20 p-2 text-center">
+                              <span className="text-[9px] uppercase font-black text-emerald-700 dark:text-emerald-300 block">
+                                Bônus Pendente
+                              </span>
+                              <span className="text-xs sm:text-sm font-black text-emerald-600 dark:text-emerald-400 block mt-0.5">
+                                {formatarMoeda(bonusPendente)}
+                              </span>
+                            </div>
+
+                            <div className="rounded-lg bg-muted/60 border border-border p-2 text-center">
+                              <span className="text-[9px] uppercase font-black text-muted-foreground block">
+                                Total Previsto
+                              </span>
+                              <span className="text-xs sm:text-sm font-black text-foreground block mt-0.5">
+                                {formatarMoeda(totalPrevisto)}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Ações RH */}
+                          <div className="flex items-center gap-2 pt-1">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() =>
+                                setModalFichaRh({
+                                  colaborador_id: item.colaborador_id,
+                                  colaborador_nome: item.colaborador_nome,
+                                  salario_fixo: valorFixoNum > 0 ? String(valorFixoNum) : "",
+                                  periodicidade_fixo:
+                                    item.periodicidade_fixo === "semanal" ||
+                                    item.periodicidade_fixo === "quinzenal"
+                                      ? item.periodicidade_fixo
+                                      : "mensal",
+                                  cargo: item.cargo || "",
+                                  cpf: item.cpf || "",
+                                  chave_pix: item.chave_pix || "",
+                                  recebe_bonus: item.recebe_bonus,
+                                })
+                              }
+                              className="flex-1 text-xs font-bold gap-1.5"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>{valorFixoNum > 0 ? "Editar Fixo" : "Definir Fixo"}</span>
+                            </Button>
+
+                            <Button
+                              type="button"
+                              size="sm"
+                              onClick={() =>
+                                abrirModalContracheque(item.colaborador_nome, {
+                                  forcarFixo: true,
+                                  resumo: resumoColab,
+                                })
+                              }
+                              className="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold gap-1.5 shadow-xs"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>Emitir Contracheque</span>
+                            </Button>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )
+            })()}
           </div>
         </div>
       )}
@@ -1846,22 +2283,50 @@ export default function EquipePage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-              {recibosFiltrados.map((recibo) => (
+              {recibosFiltrados.map((recibo) => {
+                const vFixo = Number(recibo.valor_fixo) || 0
+                const vCom = Number(recibo.valor_comissoes) || 0
+                const vDesc = Number(recibo.descontos) || 0
+                const ehCc = recibo.tipo_recibo === "contracheque" || vFixo > 0
+                return (
                 <div
                   key={recibo.id}
                   className="rounded-2xl border border-border bg-card p-4 shadow-xs flex flex-col justify-between gap-3 hover:border-primary/50 transition-all"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground block">
-                        Recibo #{recibo.numero_recibo}
-                      </span>
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="text-[10px] font-black uppercase tracking-wider text-muted-foreground">
+                          {recibo.numero_recibo}
+                        </span>
+                        <span
+                          className={`rounded-full px-1.5 py-0.5 text-[9px] font-black uppercase ${
+                            ehCc
+                              ? "bg-blue-500/15 text-blue-700 dark:text-blue-300"
+                              : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                          }`}
+                        >
+                          {ehCc ? "💼 Contracheque" : "🪙 Bônus"}
+                        </span>
+                      </div>
                       <h4 className="font-black text-base text-foreground mt-0.5">
                         {recibo.colaborador_nome}
                       </h4>
+                      {recibo.referencia_periodo && (
+                        <p className="text-[11px] font-bold text-primary mt-0.5">
+                          Ref.: {recibo.referencia_periodo}
+                        </p>
+                      )}
                       <p className="text-[11px] text-muted-foreground mt-0.5">
                         Emitido em {new Date(recibo.criado_em).toLocaleDateString("pt-BR")} às {new Date(recibo.criado_em).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}
                       </p>
+                      {ehCc && (
+                        <p className="text-[10px] text-muted-foreground mt-1">
+                          {vFixo > 0 ? `Fixo ${formatarMoeda(vFixo)}` : ""}
+                          {vCom > 0 ? `${vFixo > 0 ? " + " : ""}Bônus ${formatarMoeda(vCom)}` : ""}
+                          {vDesc > 0 ? ` − Desc. ${formatarMoeda(vDesc)}` : ""}
+                        </p>
+                      )}
                     </div>
 
                     <span className="rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-black text-xs px-2.5 py-1 shrink-0">
@@ -1894,11 +2359,12 @@ export default function EquipePage() {
                       className="gap-1.5 text-xs font-bold border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10"
                     >
                       <Printer className="h-3.5 w-3.5" />
-                      <span>🖨️ Abrir Recibo</span>
+                      <span>🖨️ {ehCc ? "Abrir Contracheque" : "Abrir Recibo"}</span>
                     </Button>
                   </div>
                 </div>
-              ))}
+                )
+              })}
             </div>
           )}
         </div>
@@ -2774,119 +3240,344 @@ export default function EquipePage() {
         </div>
       )}
 
-      {/* Modal de Confirmação de Pagamento de Comissões */}
+      {/* Modal de Pagamento / Emissão de Contracheque e Recibo Oficial */}
       <Dialog open={!!modalPagamento} onOpenChange={(open) => !open && setModalPagamento(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
+        <DialogContent className="sm:max-w-lg max-h-[90vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-5 pb-3 border-b border-border bg-muted/20">
             <DialogTitle className="text-base font-black text-foreground flex items-center gap-2">
               <Receipt className="h-4 w-4 text-emerald-600" />
-              <span>Pagar & Emitir Recibo Oficial</span>
+              <span>Contracheque & Pagamento (RH)</span>
             </DialogTitle>
             <DialogDescription className="text-xs">
-              Dar baixa nas comissões semanais e gerar o Recibo Oficial com assinatura e logo da Toldos Print.
+              Combine salário fixo, bônus de produção, extras e vales/descontos para gerar o documento oficial pronto para imprimir e assinar.
             </DialogDescription>
           </DialogHeader>
 
-          {modalPagamento && (
-            <div className="flex flex-col gap-3 py-2 text-xs">
-              <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 flex items-center justify-between">
-                <div>
-                  <span className="text-[11px] font-bold text-muted-foreground uppercase block">
-                    Colaborador: {modalPagamento.colaborador.colaborador_nome}
-                  </span>
-                  <span className="text-xs text-muted-foreground block mt-0.5">
-                    {modalPagamento.colaborador.quantidade_pendente} peças prontas
-                  </span>
-                </div>
-                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400">
-                  R$ {modalPagamento.colaborador.total_pendente.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
-                </span>
-              </div>
+          {modalPagamento && (() => {
+            const vFixo = modalPagamento.incluirFixo
+              ? Math.max(0, Number(String(modalPagamento.valorFixo).replace(",", ".")) || 0)
+              : 0
+            const vComissao = modalPagamento.incluirComissoes
+              ? Number(modalPagamento.colaborador.total_pendente) || 0
+              : 0
+            const vExtras = Math.max(
+              0,
+              Number(String(modalPagamento.outrosAcrescimos).replace(",", ".")) || 0
+            )
+            const vDescontos = Math.max(
+              0,
+              Number(String(modalPagamento.descontos).replace(",", ".")) || 0
+            )
+            const totalProventos = Math.round((vFixo + vComissao + vExtras) * 100) / 100
+            const totalLiquido = Math.max(0, Math.round((totalProventos - vDescontos) * 100) / 100)
 
-              {/* Forma de Pagamento */}
-              <div className="flex flex-col gap-1.5">
-                <span className="font-bold text-foreground text-[11px]">Forma de Pagamento:</span>
-                <div className="grid grid-cols-3 gap-2">
-                  {[
-                    { id: "pix", label: "PIX", icon: "⚡" },
-                    { id: "dinheiro", label: "Dinheiro", icon: "💵" },
-                    { id: "deposito", label: "Depósito", icon: "🏦" },
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      type="button"
-                      onClick={() =>
-                        setModalPagamento((prev) => (prev ? { ...prev, formaPagamento: f.id as any } : prev))
+            return (
+              <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-3.5 text-xs">
+                {/* Cabeçalho do colaborador + Líquido ao vivo */}
+                <div className="rounded-xl border-2 border-emerald-500/40 bg-emerald-500/10 p-3.5 flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <span className="text-[10px] font-black text-emerald-800 dark:text-emerald-300 uppercase tracking-wider block">
+                      Colaborador
+                    </span>
+                    <span className="text-sm sm:text-base font-black text-foreground block truncate">
+                      {modalPagamento.colaborador.colaborador_nome}
+                    </span>
+                    {(modalPagamento.cargo || modalPagamento.cpf) && (
+                      <span className="text-[11px] text-muted-foreground block">
+                        {[modalPagamento.cargo, modalPagamento.cpf ? `CPF ${modalPagamento.cpf}` : ""]
+                          .filter(Boolean)
+                          .join(" • ")}
+                      </span>
+                    )}
+                  </div>
+                  <div className="text-right shrink-0">
+                    <span className="text-[10px] font-bold text-muted-foreground uppercase block">
+                      Líquido a Pagar
+                    </span>
+                    <span className="text-xl sm:text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                      {formatarMoeda(totalLiquido)}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Competência / Referência */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-bold text-foreground text-[11px]">Competência / Referência:</span>
+                    <Input
+                      value={modalPagamento.referenciaPeriodo}
+                      onChange={(e) =>
+                        setModalPagamento((prev) =>
+                          prev ? { ...prev, referenciaPeriodo: e.target.value } : prev
+                        )
                       }
-                      className={`p-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
-                        modalPagamento.formaPagamento === f.id
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/80"
-                      }`}
-                    >
-                      <span>{f.icon}</span>
-                      <span>{f.label}</span>
-                    </button>
-                  ))}
+                      placeholder="Ex: Dezembro/2026 ou Semana 01/12 a 06/12"
+                      className="h-9 text-xs font-semibold"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <span className="font-bold text-foreground text-[11px]">Periodicidade do Fixo:</span>
+                    <div className="grid grid-cols-3 gap-1">
+                      {(["semanal", "quinzenal", "mensal"] as const).map((p) => (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() =>
+                            setModalPagamento((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    periodicidadeFixo: p,
+                                    referenciaPeriodo: sugerirCompetencia(p),
+                                  }
+                                : prev
+                            )
+                          }
+                          className={`h-9 rounded-lg border text-[11px] font-bold transition-all ${
+                            modalPagamento.periodicidadeFixo === p
+                              ? "bg-blue-600 text-white border-blue-600"
+                              : "bg-muted/40 text-muted-foreground border-border hover:bg-muted"
+                          }`}
+                        >
+                          {rotuloPeriodicidadeCurto(p)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-              </div>
 
-              {/* Tipo de Assinatura */}
-              <div className="flex flex-col gap-1.5">
-                <span className="font-bold text-foreground text-[11px]">Tipo de Assinatura no Recibo:</span>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { id: "fisica", label: "Imprimir (Caneta)", icon: "🖨️" },
-                    { id: "digital", label: "Assinar na Tela", icon: "✍️" },
-                  ].map((a) => (
-                    <button
-                      key={a.id}
-                      type="button"
-                      onClick={() =>
-                        setModalPagamento((prev) => (prev ? { ...prev, tipoAssinatura: a.id as any } : prev))
+                {/* PROVENTO 1: Salário / Valor Fixo */}
+                <div className="rounded-xl border border-blue-500/30 bg-blue-500/5 p-3 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <span className="font-black text-foreground block">
+                        💼 Incluir Salário / Valor Fixo
+                      </span>
+                      <span className="text-[11px] text-muted-foreground">
+                        Valor fixo combinado ({rotuloPeriodicidadeCurto(modalPagamento.periodicidadeFixo).toLowerCase()})
+                      </span>
+                    </div>
+                    <Switch
+                      checked={modalPagamento.incluirFixo}
+                      onCheckedChange={(c) =>
+                        setModalPagamento((prev) => (prev ? { ...prev, incluirFixo: c } : prev))
                       }
-                      className={`p-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
-                        modalPagamento.tipoAssinatura === a.id
-                          ? "bg-primary text-primary-foreground border-primary shadow-xs"
-                          : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/80"
-                      }`}
+                    />
+                  </div>
+                  {modalPagamento.incluirFixo && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <span className="text-xs font-black text-muted-foreground">R$</span>
+                      <Input
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        value={modalPagamento.valorFixo}
+                        onChange={(e) =>
+                          setModalPagamento((prev) =>
+                            prev ? { ...prev, valorFixo: e.target.value } : prev
+                          )
+                        }
+                        placeholder="Ex: 1500.00"
+                        className="h-9 text-sm font-black"
+                      />
+                    </div>
+                  )}
+                </div>
+
+                {/* PROVENTO 2: Comissões / Bônus de Produção */}
+                <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 flex items-center justify-between gap-2">
+                  <div>
+                    <span className="font-black text-foreground block">
+                      🪙 Incluir Bônus de Produção ({formatarMoeda(modalPagamento.colaborador.total_pendente)})
+                    </span>
+                    <span className="text-[11px] text-muted-foreground">
+                      {modalPagamento.colaborador.total_pendente > 0
+                        ? `${modalPagamento.colaborador.quantidade_pendente} peça(s) pendente(s) — dá baixa automática ao emitir`
+                        : "Nenhuma comissão pendente no momento"}
+                    </span>
+                  </div>
+                  <Switch
+                    disabled={modalPagamento.colaborador.total_pendente <= 0}
+                    checked={modalPagamento.incluirComissoes && modalPagamento.colaborador.total_pendente > 0}
+                    onCheckedChange={(c) =>
+                      setModalPagamento((prev) => (prev ? { ...prev, incluirComissoes: c } : prev))
+                    }
+                  />
+                </div>
+
+                {/* PROVENTO 3 & DESCONTO: Extras e Vales */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="rounded-xl border border-border bg-card p-3 flex flex-col gap-1.5">
+                    <span className="font-black text-emerald-700 dark:text-emerald-400 text-[11px]">
+                      ➕ Outros Acréscimos / Hora Extra
+                    </span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={modalPagamento.outrosAcrescimos}
+                      onChange={(e) =>
+                        setModalPagamento((prev) =>
+                          prev ? { ...prev, outrosAcrescimos: e.target.value } : prev
+                        )
+                      }
+                      placeholder="R$ 0,00"
+                      className="h-8 text-xs font-bold"
+                    />
+                    <Input
+                      value={modalPagamento.descricaoAcrescimos}
+                      onChange={(e) =>
+                        setModalPagamento((prev) =>
+                          prev ? { ...prev, descricaoAcrescimos: e.target.value } : prev
+                        )
+                      }
+                      placeholder="Motivo (ex: Hora extra sábado)"
+                      className="h-8 text-[11px]"
+                    />
+                  </div>
+
+                  <div className="rounded-xl border border-rose-500/30 bg-rose-500/5 p-3 flex flex-col gap-1.5">
+                    <span className="font-black text-rose-700 dark:text-rose-400 text-[11px]">
+                      ➖ Descontos / Vales / Faltas
+                    </span>
+                    <Input
+                      type="number"
+                      step="0.01"
+                      min="0"
+                      value={modalPagamento.descontos}
+                      onChange={(e) =>
+                        setModalPagamento((prev) =>
+                          prev ? { ...prev, descontos: e.target.value } : prev
+                        )
+                      }
+                      placeholder="R$ 0,00"
+                      className="h-8 text-xs font-bold"
+                    />
+                    <Input
+                      value={modalPagamento.descricaoDescontos}
+                      onChange={(e) =>
+                        setModalPagamento((prev) =>
+                          prev ? { ...prev, descricaoDescontos: e.target.value } : prev
+                        )
+                      }
+                      placeholder="Motivo (ex: Vale quarta-feira)"
+                      className="h-8 text-[11px]"
+                    />
+                  </div>
+                </div>
+
+                {/* Chave Pix do colaborador se cadastrada */}
+                {modalPagamento.chavePix && (
+                  <div className="rounded-xl border border-border bg-muted/40 px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-[10px] font-bold uppercase text-muted-foreground block">
+                        Chave PIX cadastrada do colaborador:
+                      </span>
+                      <span className="font-mono font-bold text-xs text-foreground truncate block">
+                        {modalPagamento.chavePix}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[11px] font-bold shrink-0 gap-1"
+                      onClick={() => {
+                        navigator.clipboard.writeText(modalPagamento.chavePix)
+                        toast.success("Chave PIX copiada!")
+                      }}
                     >
-                      <span>{a.icon}</span>
-                      <span>{a.label}</span>
-                    </button>
-                  ))}
+                      <Copy className="h-3 w-3" /> Copiar
+                    </Button>
+                  </div>
+                )}
+
+                {/* Forma de Pagamento */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-bold text-foreground text-[11px]">Forma de Pagamento:</span>
+                  <div className="grid grid-cols-3 gap-2">
+                    {[
+                      { id: "pix", label: "PIX", icon: "⚡" },
+                      { id: "dinheiro", label: "Dinheiro", icon: "💵" },
+                      { id: "deposito", label: "Depósito", icon: "🏦" },
+                    ].map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() =>
+                          setModalPagamento((prev) => (prev ? { ...prev, formaPagamento: f.id as any } : prev))
+                        }
+                        className={`p-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                          modalPagamento.formaPagamento === f.id
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/80"
+                        }`}
+                      >
+                        <span>{f.icon}</span>
+                        <span>{f.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Tipo de Assinatura */}
+                <div className="flex flex-col gap-1.5">
+                  <span className="font-bold text-foreground text-[11px]">Tipo de Assinatura no Documento:</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { id: "fisica", label: "Imprimir (Caneta)", icon: "🖨️" },
+                      { id: "digital", label: "Assinar na Tela", icon: "✍️" },
+                    ].map((a) => (
+                      <button
+                        key={a.id}
+                        type="button"
+                        onClick={() =>
+                          setModalPagamento((prev) => (prev ? { ...prev, tipoAssinatura: a.id as any } : prev))
+                        }
+                        className={`p-2 rounded-xl border flex items-center justify-center gap-1.5 text-xs font-bold transition-all ${
+                          modalPagamento.tipoAssinatura === a.id
+                            ? "bg-primary text-primary-foreground border-primary shadow-xs"
+                            : "bg-muted/40 hover:bg-muted text-muted-foreground border-border/80"
+                        }`}
+                      >
+                        <span>{a.icon}</span>
+                        <span>{a.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between p-3 rounded-xl border border-border bg-card">
+                  <div>
+                    <span className="font-bold text-foreground block">Lançar no Financeiro</span>
+                    <span className="text-[11px] text-muted-foreground block">
+                      Registra a saída automaticamente no módulo Financeiro da empresa
+                    </span>
+                  </div>
+                  <Switch
+                    checked={modalPagamento.lancarFinanceiro}
+                    onCheckedChange={(c) =>
+                      setModalPagamento((prev) => (prev ? { ...prev, lancarFinanceiro: c } : prev))
+                    }
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-muted-foreground text-[11px]">Observação (opcional):</span>
+                  <Input
+                    value={modalPagamento.observacao}
+                    onChange={(e) =>
+                      setModalPagamento((prev) => (prev ? { ...prev, observacao: e.target.value } : prev))
+                    }
+                    placeholder="Ex: Pago via Pix sexta-feira"
+                    className="text-xs"
+                  />
                 </div>
               </div>
+            )
+          })()}
 
-              <div className="flex items-center justify-between p-3 rounded-xl border border-border bg-card">
-                <div>
-                  <span className="font-bold text-foreground block">Lançar no Financeiro</span>
-                  <span className="text-[11px] text-muted-foreground block">
-                    Cria automaticamente uma despesa de comissão no módulo financeiro
-                  </span>
-                </div>
-                <Switch
-                  checked={modalPagamento.lancarFinanceiro}
-                  onCheckedChange={(c) =>
-                    setModalPagamento((prev) => (prev ? { ...prev, lancarFinanceiro: c } : prev))
-                  }
-                />
-              </div>
-
-              <div className="flex flex-col gap-1">
-                <span className="font-bold text-muted-foreground text-[11px]">Observação / Comprovante:</span>
-                <Input
-                  value={modalPagamento.observacao}
-                  onChange={(e) =>
-                    setModalPagamento((prev) => (prev ? { ...prev, observacao: e.target.value } : prev))
-                  }
-                  className="text-xs"
-                />
-              </div>
-            </div>
-          )}
-
-          <DialogFooter>
+          <DialogFooter className="p-4 border-t border-border bg-muted/10 flex items-center justify-end gap-2">
             <Button variant="outline" size="sm" onClick={() => setModalPagamento(null)}>
               Cancelar
             </Button>
@@ -2896,8 +3587,143 @@ export default function EquipePage() {
               disabled={salvandoPagamento}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold gap-1.5"
             >
-              <Receipt className="h-4 w-4" />
-              <span>{salvandoPagamento ? "Gravando e Gerando Recibo..." : "Confirmar e Emitir Recibo"}</span>
+              <Printer className="h-4 w-4" />
+              <span>
+                {salvandoPagamento ? "Gerando Contracheque..." : "Confirmar & Abrir para Imprimir"}
+              </span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Ficha de RH / Valor Fixo do Colaborador */}
+      <Dialog open={!!modalFichaRh} onOpenChange={(open) => !open && setModalFichaRh(null)}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black text-foreground flex items-center gap-2">
+              <Briefcase className="h-4 w-4 text-blue-600" />
+              <span>
+                {modalFichaRh?.novoCadastro
+                  ? "Novo Colaborador no RH"
+                  : `Valor Fixo & Ficha RH — ${modalFichaRh?.colaborador_nome}`}
+              </span>
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Esses dados ficam salvos e preenchem o contracheque automaticamente na hora do pagamento.
+            </DialogDescription>
+          </DialogHeader>
+
+          {modalFichaRh && (
+            <div className="flex flex-col gap-3 py-2 text-xs">
+              {modalFichaRh.novoCadastro && (
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-foreground">Nome Completo do Colaborador:</span>
+                  <Input
+                    value={modalFichaRh.colaborador_nome}
+                    onChange={(e) =>
+                      setModalFichaRh((prev) =>
+                        prev ? { ...prev, colaborador_nome: e.target.value } : prev
+                      )
+                    }
+                    placeholder="Ex: João da Silva"
+                    className="h-9 text-xs font-bold"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-foreground">Valor Fixo (R$):</span>
+                  <Input
+                    type="number"
+                    step="0.01"
+                    min="0"
+                    value={modalFichaRh.salario_fixo}
+                    onChange={(e) =>
+                      setModalFichaRh((prev) =>
+                        prev ? { ...prev, salario_fixo: e.target.value } : prev
+                      )
+                    }
+                    placeholder="Ex: 1800.00"
+                    className="h-9 text-sm font-black"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-foreground">Periodicidade:</span>
+                  <div className="grid grid-cols-3 gap-1">
+                    {(["semanal", "quinzenal", "mensal"] as const).map((p) => (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() =>
+                          setModalFichaRh((prev) => (prev ? { ...prev, periodicidade_fixo: p } : prev))
+                        }
+                        className={`h-9 rounded-lg border text-[11px] font-bold transition-all ${
+                          modalFichaRh.periodicidade_fixo === p
+                            ? "bg-blue-600 text-white border-blue-600"
+                            : "bg-muted/40 text-muted-foreground border-border hover:bg-muted"
+                        }`}
+                      >
+                        {rotuloPeriodicidadeCurto(p)}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1">
+                <span className="font-bold text-foreground">Cargo / Função (sai no contracheque):</span>
+                <Input
+                  value={modalFichaRh.cargo}
+                  onChange={(e) =>
+                    setModalFichaRh((prev) => (prev ? { ...prev, cargo: e.target.value } : prev))
+                  }
+                  placeholder="Ex: Instalador / Produção / Atendimento"
+                  className="h-9 text-xs"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-foreground">CPF (opcional):</span>
+                  <Input
+                    value={modalFichaRh.cpf}
+                    onChange={(e) =>
+                      setModalFichaRh((prev) => (prev ? { ...prev, cpf: e.target.value } : prev))
+                    }
+                    placeholder="000.000.000-00"
+                    className="h-9 text-xs"
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <span className="font-bold text-foreground">Chave PIX (opcional):</span>
+                  <Input
+                    value={modalFichaRh.chave_pix}
+                    onChange={(e) =>
+                      setModalFichaRh((prev) => (prev ? { ...prev, chave_pix: e.target.value } : prev))
+                    }
+                    placeholder="CPF, telefone ou e-mail"
+                    className="h-9 text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setModalFichaRh(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={salvarFichaRh}
+              disabled={salvandoFichaRh}
+              className="bg-blue-600 hover:bg-blue-700 text-white font-bold gap-1.5"
+            >
+              <Check className="h-4 w-4" />
+              <span>{salvandoFichaRh ? "Salvando..." : "Salvar Valor Fixo"}</span>
             </Button>
           </DialogFooter>
         </DialogContent>

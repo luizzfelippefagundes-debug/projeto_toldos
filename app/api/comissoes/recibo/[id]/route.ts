@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { getSql } from "@/lib/db"
 import { EMPRESA_ORCAMENTO } from "@/lib/orcamento-pdf"
+import { garantirColunasRh } from "@/lib/migracoes"
 
 export async function GET(
   req: Request,
@@ -8,6 +9,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params
+    await garantirColunasRh()
     const sql = getSql()
 
     const recibos = await sql`
