@@ -106,6 +106,7 @@ export async function garantirColunasRh() {
   await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS cargo TEXT`
   await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS cpf TEXT`
   await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS chave_pix TEXT`
+  await sql`ALTER TABLE configuracao_bonus_colaboradores ADD COLUMN IF NOT EXISTS na_folha BOOLEAN`
 
   await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS tipo_recibo TEXT DEFAULT 'comissao'`
   await sql`ALTER TABLE recibos_comissao ADD COLUMN IF NOT EXISTS valor_fixo NUMERIC DEFAULT 0`

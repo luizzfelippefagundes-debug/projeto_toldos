@@ -50,7 +50,8 @@ export async function GET() {
         periodicidade_fixo,
         cargo,
         cpf,
-        chave_pix
+        chave_pix,
+        na_folha
       FROM configuracao_bonus_colaboradores
     `
 
@@ -66,19 +67,26 @@ export async function GET() {
       const chave = u.nome.toLowerCase().trim()
       chavesUsadas.add(chave)
       const configSalva = mapaConfigs.get(chave)
+      const recebeBonus = configSalva ? Boolean(configSalva.recebe_bonus) : u.papel !== "dono"
+      const salarioFixo = configSalva ? Number(configSalva.salario_fixo) || 0 : 0
+      const naFolha =
+        configSalva && configSalva.na_folha !== null && configSalva.na_folha !== undefined
+          ? Boolean(configSalva.na_folha)
+          : recebeBonus || salarioFixo > 0
       return {
         colaborador_id: u.id,
         colaborador_nome: u.nome,
         email: u.email as string | null,
         papel: u.papel,
         imagemUrl: u.imagemUrl,
-        recebe_bonus: configSalva ? Boolean(configSalva.recebe_bonus) : u.papel !== "dono",
+        recebe_bonus: recebeBonus,
         comissao_padrao_percent: configSalva ? Number(configSalva.comissao_padrao_percent) : 2.0,
-        salario_fixo: configSalva ? Number(configSalva.salario_fixo) || 0 : 0,
+        salario_fixo: salarioFixo,
         periodicidade_fixo: (configSalva?.periodicidade_fixo as string) || "mensal",
         cargo: (configSalva?.cargo as string) || "",
         cpf: (configSalva?.cpf as string) || "",
         chave_pix: (configSalva?.chave_pix as string) || "",
+        na_folha: naFolha,
       }
     })
 
@@ -86,19 +94,26 @@ export async function GET() {
     for (const c of configs as any[]) {
       const chave = String(c.colaborador_nome || "").toLowerCase().trim()
       if (!chave || chavesUsadas.has(chave)) continue
+      const recebeBonus = Boolean(c.recebe_bonus)
+      const salarioFixo = Number(c.salario_fixo) || 0
+      const naFolha =
+        c.na_folha !== null && c.na_folha !== undefined
+          ? Boolean(c.na_folha)
+          : recebeBonus || salarioFixo > 0
       elegibilidade.push({
         colaborador_id: String(c.colaborador_id || c.id),
         colaborador_nome: String(c.colaborador_nome),
         email: null as string | null,
         papel: "operador",
         imagemUrl: "",
-        recebe_bonus: Boolean(c.recebe_bonus),
+        recebe_bonus: recebeBonus,
         comissao_padrao_percent: Number(c.comissao_padrao_percent) || 2.0,
-        salario_fixo: Number(c.salario_fixo) || 0,
+        salario_fixo: salarioFixo,
         periodicidade_fixo: (c.periodicidade_fixo as string) || "mensal",
         cargo: (c.cargo as string) || "",
         cpf: (c.cpf as string) || "",
         chave_pix: (c.chave_pix as string) || "",
+        na_folha: naFolha,
       })
     }
 
@@ -147,14 +162,15 @@ export async function POST(request: NextRequest) {
       const cargo = c.cargo != null ? String(c.cargo).trim() : null
       const cpf = c.cpf != null ? String(c.cpf).trim() : null
       const chavePix = c.chave_pix != null ? String(c.chave_pix).trim() : null
+      const naFolha = c.na_folha !== undefined ? Boolean(c.na_folha) : null
 
       await sql`
         INSERT INTO configuracao_bonus_colaboradores (
           id, colaborador_nome, colaborador_id, recebe_bonus, comissao_padrao_percent,
-          salario_fixo, periodicidade_fixo, cargo, cpf, chave_pix, atualizado_em
+          salario_fixo, periodicidade_fixo, cargo, cpf, chave_pix, na_folha, atualizado_em
         ) VALUES (
           ${id}, ${nomeLimpo}, ${c.colaborador_id ?? null}, ${recebeBonus}, ${percent},
-          ${salarioFixo}, ${periodicidade}, ${cargo}, ${cpf}, ${chavePix}, NOW()
+          ${salarioFixo}, ${periodicidade}, ${cargo}, ${cpf}, ${chavePix}, ${naFolha}, NOW()
         )
         ON CONFLICT (colaborador_nome) DO UPDATE SET
           recebe_bonus = EXCLUDED.recebe_bonus,
@@ -165,6 +181,7 @@ export async function POST(request: NextRequest) {
           cargo = EXCLUDED.cargo,
           cpf = EXCLUDED.cpf,
           chave_pix = EXCLUDED.chave_pix,
+          na_folha = COALESCE(EXCLUDED.na_folha, configuracao_bonus_colaboradores.na_folha),
           atualizado_em = NOW()
       `
     }
@@ -210,14 +227,15 @@ export async function PATCH(request: NextRequest) {
     const cargo = c.cargo != null ? String(c.cargo).trim() : null
     const cpf = c.cpf != null ? String(c.cpf).trim() : null
     const chavePix = c.chave_pix != null ? String(c.chave_pix).trim() : null
+    const naFolha = c.na_folha !== undefined ? Boolean(c.na_folha) : true
 
     await sql`
       INSERT INTO configuracao_bonus_colaboradores (
         id, colaborador_nome, colaborador_id, recebe_bonus, comissao_padrao_percent,
-        salario_fixo, periodicidade_fixo, cargo, cpf, chave_pix, atualizado_em
+        salario_fixo, periodicidade_fixo, cargo, cpf, chave_pix, na_folha, atualizado_em
       ) VALUES (
         ${id}, ${nomeLimpo}, ${c.colaborador_id ?? null}, ${recebeBonus}, ${percent},
-        ${salarioFixo}, ${periodicidade}, ${cargo}, ${cpf}, ${chavePix}, NOW()
+        ${salarioFixo}, ${periodicidade}, ${cargo}, ${cpf}, ${chavePix}, ${naFolha}, NOW()
       )
       ON CONFLICT (colaborador_nome) DO UPDATE SET
         salario_fixo = EXCLUDED.salario_fixo,
@@ -225,6 +243,7 @@ export async function PATCH(request: NextRequest) {
         cargo = EXCLUDED.cargo,
         cpf = EXCLUDED.cpf,
         chave_pix = EXCLUDED.chave_pix,
+        na_folha = EXCLUDED.na_folha,
         colaborador_id = COALESCE(EXCLUDED.colaborador_id, configuracao_bonus_colaboradores.colaborador_id),
         atualizado_em = NOW()
     `

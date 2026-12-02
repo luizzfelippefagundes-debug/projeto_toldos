@@ -124,6 +124,7 @@ interface ElegibilidadeItem {
   cargo?: string
   cpf?: string
   chave_pix?: string
+  na_folha?: boolean
 }
 
 function sugerirCompetencia(periodicidade?: string) {
@@ -319,7 +320,30 @@ export default function EquipePage() {
     recebe_bonus: boolean
   } | null>(null)
   const [salvandoFichaRh, setSalvandoFichaRh] = useState(false)
-  const [mostrarTodosRh, setMostrarTodosRh] = useState(false)
+  const [dialogGerenciarFolhaAberto, setDialogGerenciarFolhaAberto] = useState(false)
+  const [salvandoFolhaAtiva, setSalvandoFolhaAtiva] = useState(false)
+
+  const salvarFolhaAtiva = async () => {
+    setSalvandoFolhaAtiva(true)
+    try {
+      const res = await fetch("/api/comissoes/elegibilidade", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ colaboradores: listaElegibilidade }),
+      })
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || "Erro ao salvar colaboradores da folha.")
+      }
+      toast.success("Folha de contracheque atualizada com sucesso!")
+      setDialogGerenciarFolhaAberto(false)
+      carregarElegibilidade()
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erro ao salvar folha.")
+    } finally {
+      setSalvandoFolhaAtiva(false)
+    }
+  }
 
   // Modal de Elegibilidade de Bônus (Quem Recebe Bônus)
   const [dialogElegibilidadeAberto, setDialogElegibilidadeAberto] = useState(false)
@@ -1664,10 +1688,11 @@ export default function EquipePage() {
 
       {/* CONTEÚDO DA SUB-ABA: FOLHA & CONTRACHEQUE (RH) */}
       {abaAtiva === "folha" && (() => {
-        const listaFiltradaRh = listaElegibilidade.filter((item) => {
-          if (mostrarTodosRh) return true
-          return item.recebe_bonus || (Number(item.salario_fixo) || 0) > 0
-        })
+        const listaFiltradaRh = listaElegibilidade.filter((item) =>
+          item.na_folha !== undefined
+            ? item.na_folha
+            : item.recebe_bonus || (Number(item.salario_fixo) || 0) > 0
+        )
 
         const totalFolhaFixa = listaFiltradaRh.reduce(
           (acc, item) => acc + (Number(item.salario_fixo) || 0),
@@ -1751,10 +1776,13 @@ export default function EquipePage() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => setMostrarTodosRh((v) => !v)}
+                    onClick={() => {
+                      carregarElegibilidade()
+                      setDialogGerenciarFolhaAberto(true)
+                    }}
                     className="text-[11px] text-primary hover:underline font-bold mt-0.5 block"
                   >
-                    {mostrarTodosRh ? "Mostrar só folha ativa" : "Ver todas as contas →"}
+                    Escolher quem aparece →
                   </button>
                 </div>
                 <div className="h-11 w-11 rounded-2xl bg-muted text-muted-foreground flex items-center justify-center shrink-0">
@@ -1779,15 +1807,14 @@ export default function EquipePage() {
                   <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => setMostrarTodosRh((v) => !v)}
+                    onClick={() => {
+                      carregarElegibilidade()
+                      setDialogGerenciarFolhaAberto(true)
+                    }}
                     className="gap-1.5 text-xs font-bold"
                   >
                     <Users2 className="h-3.5 w-3.5" />
-                    <span>
-                      {mostrarTodosRh
-                        ? "Só Folha Ativa"
-                        : `Incluir Outros (${listaElegibilidade.length})`}
-                    </span>
+                    <span>Incluir / Escolher ({listaFiltradaRh.length} de {listaElegibilidade.length})</span>
                   </Button>
 
                   <Button
@@ -3823,6 +3850,136 @@ export default function EquipePage() {
             >
               <Check className="h-4 w-4" />
               <span>{salvandoFichaRh ? "Salvando..." : "Salvar Valor Fixo"}</span>
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal de Seleção: Quem aparece na Folha & Contracheque */}
+      <Dialog open={dialogGerenciarFolhaAberto} onOpenChange={setDialogGerenciarFolhaAberto}>
+        <DialogContent className="sm:max-w-xl max-h-[88vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-5 pb-3 border-b border-border bg-muted/20">
+            <div className="flex items-center gap-2.5">
+              <div className="h-9 w-9 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                <Briefcase className="h-5 w-5" />
+              </div>
+              <div>
+                <DialogTitle className="text-base font-black text-foreground">
+                  Quem Aparece na Folha & Contracheque
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-0.5">
+                  Clique nos colaboradores que você quer incluir ou remover da folha de pagamento.
+                </DialogDescription>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="p-5 overflow-y-auto flex-1 flex flex-col gap-2.5">
+            {carregandoElegibilidade && listaElegibilidade.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 gap-2">
+                <RefreshCw className="h-6 w-6 animate-spin text-primary" />
+                <span className="text-xs text-muted-foreground font-medium">Carregando equipe...</span>
+              </div>
+            ) : (
+              listaElegibilidade.map((item, idx) => {
+                const estaNaFolha =
+                  item.na_folha !== undefined
+                    ? item.na_folha
+                    : item.recebe_bonus || (Number(item.salario_fixo) || 0) > 0
+                const fixoNum = Number(item.salario_fixo) || 0
+
+                const alternarFolha = () => {
+                  setListaElegibilidade((prev) =>
+                    prev.map((c, i) => (i === idx ? { ...c, na_folha: !estaNaFolha } : c))
+                  )
+                }
+
+                return (
+                  <div
+                    key={`sel-folha-${item.colaborador_id || item.colaborador_nome}`}
+                    onClick={alternarFolha}
+                    className={`flex items-center justify-between p-3.5 rounded-xl border transition-all gap-3 cursor-pointer select-none ${
+                      estaNaFolha
+                        ? "bg-card border-emerald-500/40 shadow-xs"
+                        : "bg-muted/30 border-dashed border-border/60 opacity-70 hover:opacity-100"
+                    }`}
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <Avatar nome={item.colaborador_nome} imagemUrl={item.imagemUrl || ""} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-bold text-foreground truncate">
+                            {item.colaborador_nome}
+                          </span>
+                          <span
+                            className={`text-[10px] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider ${
+                              corPapel[item.papel] || "bg-muted text-muted-foreground"
+                            }`}
+                          >
+                            {item.cargo || rotuloPapel[item.papel] || item.papel}
+                          </span>
+                        </div>
+                        <p className="text-xs text-muted-foreground truncate mt-0.5">
+                          {fixoNum > 0
+                            ? `Fixo: ${formatarMoeda(fixoNum)} (${rotuloPeriodicidadeCurto(item.periodicidade_fixo)})`
+                            : item.email || "Sem valor fixo definido"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div
+                      className="flex items-center gap-3 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <span
+                        className={`text-xs font-bold hidden sm:inline ${
+                          estaNaFolha ? "text-emerald-600 dark:text-emerald-400" : "text-muted-foreground"
+                        }`}
+                      >
+                        {estaNaFolha ? "Na Folha" : "Oculto"}
+                      </span>
+                      <Switch
+                        checked={estaNaFolha}
+                        onCheckedChange={(checked) => {
+                          setListaElegibilidade((prev) =>
+                            prev.map((c, i) => (i === idx ? { ...c, na_folha: checked } : c))
+                          )
+                        }}
+                      />
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+
+          <DialogFooter className="p-4 border-t border-border bg-muted/10 flex items-center justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setDialogGerenciarFolhaAberto(false)}
+              disabled={salvandoFolhaAtiva}
+              className="text-xs"
+            >
+              Cancelar
+            </Button>
+            <Button
+              size="sm"
+              onClick={salvarFolhaAtiva}
+              disabled={salvandoFolhaAtiva || carregandoElegibilidade}
+              className="text-xs font-bold gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {salvandoFolhaAtiva ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  <span>Salvando...</span>
+                </>
+              ) : (
+                <>
+                  <Check className="h-3.5 w-3.5" />
+                  <span>Salvar Folha</span>
+                </>
+              )}
             </Button>
           </DialogFooter>
         </DialogContent>
