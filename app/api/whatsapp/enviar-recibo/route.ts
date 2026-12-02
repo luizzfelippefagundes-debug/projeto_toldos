@@ -5,11 +5,15 @@ import { enviarReciboLancamento } from "@/lib/recibo-whatsapp"
 // automático, no PUT de /api/lancamentos/[id], quando o recebimento vira "pago".
 export async function POST(req: Request) {
   try {
-    const { lancamentoId, telefone } = await req.json()
+    const { lancamentoId, telefone, forcar } = await req.json()
     if (!lancamentoId) {
       return NextResponse.json({ erro: "lancamentoId obrigatório" }, { status: 400 })
     }
-    const r = await enviarReciboLancamento(String(lancamentoId), telefone ? String(telefone) : undefined)
+    const r = await enviarReciboLancamento(
+      String(lancamentoId),
+      telefone ? String(telefone) : undefined,
+      { forcar: Boolean(forcar) }
+    )
     if (!r.ok) return NextResponse.json({ erro: r.erro }, { status: r.status })
     return NextResponse.json(r)
   } catch (err: any) {

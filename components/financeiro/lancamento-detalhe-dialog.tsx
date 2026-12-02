@@ -97,13 +97,18 @@ export function LancamentoDetalheDialog({
       if (diff > 0) {
         // Pagou mais do que o previsto da entrada
         if (v >= Math.round((lancamento.valor + outroPendente.valor) * 100) / 100) {
-          // Valor quita integralmente o orçamento!
-          updateLancamento(lancamento.id, {
-            ...lancamento,
-            status: "pago",
-            pagoEm: agora,
-            formaPagamento: formaPagamentoRecebida as any,
-          })
+          // Valor quita integralmente o orçamento! Suprime o recibo automático na
+          // primeira parcela para o cliente receber apenas 1 recibo consolidado de quitação.
+          updateLancamento(
+            lancamento.id,
+            {
+              ...lancamento,
+              status: "pago",
+              pagoEm: agora,
+              formaPagamento: formaPagamentoRecebida as any,
+            },
+            { suprimirReciboAutomatico: true }
+          )
           updateLancamento(outroPendente.id, {
             ...outroPendente,
             status: "pago",
@@ -212,7 +217,13 @@ export function LancamentoDetalheDialog({
       })
       const data = await res.json().catch(() => ({}))
       if (!res.ok) throw new Error(data.erro || "Falha ao enviar recibo")
-      toast.success(`Recibo em PDF enviado no WhatsApp para ${data.cliente ?? cliente?.nome ?? "o cliente"}.`)
+      if (data.jaEnviadoRecentemente) {
+        toast.info(
+          `Este recibo já foi enviado automaticamente no WhatsApp de ${data.cliente ?? cliente?.nome ?? "o cliente"} agora há pouco.`
+        )
+      } else {
+        toast.success(`Recibo em PDF enviado no WhatsApp para ${data.cliente ?? cliente?.nome ?? "o cliente"}.`)
+      }
     } catch (err: any) {
       toast.error(`Recibo NÃO enviado: ${err?.message || "erro ao enviar pelo WhatsApp"}`, { duration: 20000 })
     } finally {
@@ -643,9 +654,20 @@ export function LancamentoDetalheDialog({
                 <>
                   <Button
                     size="sm"
-                    className="bg-emerald-600 text-white hover:bg-emerald-700"
+                    variant={lancamento.reciboEnviadoEm ? "outline" : "default"}
+                    className={
+                      lancamento.reciboEnviadoEm
+                        ? "border-emerald-600/40 text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950"
+                        : "bg-emerald-600 text-white hover:bg-emerald-700"
+                    }
                     disabled={enviandoRecibo || !cliente?.telefone}
-                    title={cliente?.telefone ? undefined : "Cliente sem telefone cadastrado"}
+                    title={
+                      !cliente?.telefone
+                        ? "Cliente sem telefone cadastrado"
+                        : lancamento.reciboEnviadoEm
+                          ? "O recibo já foi enviado automaticamente. Clique só se precisar reenviar."
+                          : undefined
+                    }
                     onClick={enviarRecibo}
                   >
                     {enviandoRecibo ? (
@@ -653,7 +675,11 @@ export function LancamentoDetalheDialog({
                     ) : (
                       <Send className="mr-2 h-4 w-4" />
                     )}
-                    {enviandoRecibo ? "Enviando..." : "Enviar recibo no WhatsApp"}
+                    {enviandoRecibo
+                      ? "Enviando..."
+                      : lancamento.reciboEnviadoEm
+                        ? "✓ Recibo enviado (Reenviar)"
+                        : "Enviar recibo no WhatsApp"}
                   </Button>
                   <Button
                     variant="outline"

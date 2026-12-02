@@ -110,7 +110,13 @@ export default function ReciboPage() {
       })
       const data = await res.json()
       if (!res.ok) throw new Error(data.erro || "Falha ao enviar recibo")
-      toast.success(`Recibo em PDF enviado no WhatsApp para ${cliente.nome}!`)
+      if (data.jaEnviadoRecentemente) {
+        toast.info(
+          `Este recibo já foi enviado automaticamente no WhatsApp para ${cliente.nome} agora há pouco.`
+        )
+      } else {
+        toast.success(`Recibo em PDF enviado no WhatsApp para ${cliente.nome}!`)
+      }
     } catch (err: any) {
       toast.error(err?.message || "Erro ao enviar recibo pelo WhatsApp.")
     } finally {

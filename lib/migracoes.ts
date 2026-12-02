@@ -48,6 +48,7 @@ export async function garantirColunasLancamentos() {
   await getSql()`ALTER TABLE lancamentos_financeiros ADD COLUMN IF NOT EXISTS despesa_fixa BOOLEAN NOT NULL DEFAULT FALSE`
   await getSql()`ALTER TABLE lancamentos_financeiros ADD COLUMN IF NOT EXISTS observacoes TEXT`
   await getSql()`ALTER TABLE lancamentos_financeiros ADD COLUMN IF NOT EXISTS pix_copia_cola TEXT`
+  await getSql()`ALTER TABLE lancamentos_financeiros ADD COLUMN IF NOT EXISTS recibo_enviado_em TEXT`
   lancamentosProntos = true
 }
 

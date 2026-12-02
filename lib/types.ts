@@ -299,4 +299,6 @@ export interface LancamentoFinanceiro {
   observacoes?: string
   // Código Pix Copia e Cola quando lido de fatura/boleto
   pixCopiaECola?: string
+  // Timestamp ISO do último envio de recibo em PDF pelo WhatsApp (evita duplicidade)
+  reciboEnviadoEm?: string
 }

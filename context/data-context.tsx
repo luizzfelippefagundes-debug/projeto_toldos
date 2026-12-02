@@ -132,7 +132,11 @@ export interface DataContextValue {
   addLancamento: (
     dados: Omit<LancamentoFinanceiro, "id" | "criadoEm">
   ) => LancamentoFinanceiro
-  updateLancamento: (id: string, dados: Omit<LancamentoFinanceiro, "id" | "criadoEm">) => void
+  updateLancamento: (
+    id: string,
+    dados: Omit<LancamentoFinanceiro, "id" | "criadoEm">,
+    opcoes?: { suprimirReciboAutomatico?: boolean }
+  ) => void
   removeLancamento: (id: string) => void
   marcarLancamentoStatus: (id: string, status: StatusLancamento) => void
   addMensagemBot: (dados: Omit<MensagemBot, "id" | "criadoEm">) => void
@@ -221,7 +225,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const [entradasEstoque, setEntradasEstoque] = useState<EntradaEstoque[]>([])
   const [produtosRapidos, setProdutosRapidos] = useState<ProdutoRapido[]>([])
   const [pedidosRapidos, setPedidosRapidos] = useState<PedidoRapido[]>([])
-  const [lancamentos, setLancamentos] = useState<LancamentoFinanceiro[]>([])
+  const [lancamentos, setLancamentosRaw] = useState<LancamentoFinanceiro[]>([])
+  const lancamentosRef = useRef<LancamentoFinanceiro[]>([])
+  const setLancamentos = (
+    next:
+      | LancamentoFinanceiro[]
+      | ((atual: LancamentoFinanceiro[]) => LancamentoFinanceiro[])
+  ) => {
+    const novoValor = typeof next === "function" ? next(lancamentosRef.current) : next
+    lancamentosRef.current = novoValor
+    setLancamentosRaw(novoValor)
+  }
   const [mensagensBot, setMensagensBot] = useState<MensagemBot[]>([])
   const [rascunho, setRascunho] = useState<RascunhoOrcamento | null>(null)
   const [carregado, setCarregado] = useState(false)
@@ -960,15 +974,29 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return novo
   }
 
-  const updateLancamento: DataContextValue["updateLancamento"] = (id, dados) => {
-    setLancamentos((atual) =>
-      atual.map((l) => {
-        if (l.id !== id) return l
-        const atualizado = { ...l, ...dados }
-        apiPut(`/api/lancamentos/${id}`, atualizado, avisarReciboAutomatico(id))
-        return atualizado
-      })
-    )
+  const aoResponderPutLancamento = (id: string) => {
+    const avisar = avisarReciboAutomatico(id)
+    return (json: any) => {
+      if (json?.reciboEnviadoEm) {
+        setLancamentos((atual) =>
+          atual.map((l) =>
+            l.id === id ? { ...l, reciboEnviadoEm: String(json.reciboEnviadoEm) } : l
+          )
+        )
+      }
+      avisar(json)
+    }
+  }
+
+  const updateLancamento: DataContextValue["updateLancamento"] = (id, dados, opcoes) => {
+    const existente = lancamentosRef.current.find((l) => l.id === id)
+    if (!existente) return
+    const atualizado: LancamentoFinanceiro = { ...existente, ...dados }
+    setLancamentos((atual) => atual.map((l) => (l.id === id ? atualizado : l)))
+    const payload = opcoes?.suprimirReciboAutomatico
+      ? { ...atualizado, suprimirReciboAutomatico: true }
+      : atualizado
+    apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id))
   }
 
   const removeLancamento: DataContextValue["removeLancamento"] = (id) => {
@@ -980,19 +1008,16 @@ export function DataProvider({ children }: { children: ReactNode }) {
     id,
     status
   ) => {
+    const existente = lancamentosRef.current.find((l) => l.id === id)
+    if (!existente) return
     const pagoEm = status === "pago" ? new Date().toISOString() : undefined
-    setLancamentos((atual) =>
-      atual.map((l) => {
-        if (l.id !== id) return l
-        const atualizado = {
-          ...l,
-          status,
-          ...(pagoEm ? { pagoEm } : { pagoEm: undefined }),
-        }
-        apiPut(`/api/lancamentos/${id}`, atualizado, avisarReciboAutomatico(id))
-        return atualizado
-      })
-    )
+    const atualizado: LancamentoFinanceiro = {
+      ...existente,
+      status,
+      ...(pagoEm ? { pagoEm } : { pagoEm: undefined }),
+    }
+    setLancamentos((atual) => atual.map((l) => (l.id === id ? atualizado : l)))
+    apiPut(`/api/lancamentos/${id}`, atualizado, aoResponderPutLancamento(id))
   }
 
   const addMensagemBot: DataContextValue["addMensagemBot"] = (dados) => {

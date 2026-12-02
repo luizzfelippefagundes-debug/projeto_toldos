@@ -183,7 +183,7 @@ export function ReciboOficial({ dados, dataEmissao }: { dados: DadosRecibo; data
         @media print {
           html, body { background: white !important; margin: 0 !important; padding: 0 !important; }
           script, style, link, noscript { display: none !important; }
-          #recibo-print { margin: 0 !important; width: 100% !important; }
+          #recibo-print { margin: 0 !important; width: 100% !important; min-height: auto !important; height: auto !important; }
           * {
             -webkit-print-color-adjust: exact !important;
             print-color-adjust: exact !important;

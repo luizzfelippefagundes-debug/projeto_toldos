@@ -16,15 +16,26 @@ const rotuloForma: Record<string, string> = {
 }
 
 export type ResultadoRecibo =
-  | { ok: true; enviadoPara: string; cliente: string; numero: string; nomeArquivo: string }
+  | {
+      ok: true
+      enviadoPara: string
+      cliente: string
+      numero: string
+      nomeArquivo: string
+      jaEnviadoRecentemente?: boolean
+      reciboEnviadoEm?: string
+    }
   | { ok: false; status: number; erro: string }
+
+const JANELA_ANTI_DUPLICATA_MS = 2 * 60 * 1000 // 2 minutos
 
 // Gera o PDF oficial do recibo e manda como DOCUMENTO anexado pela Evolution
 // API. É o único caminho de envio de recibo: nunca mandar só o texto dizendo
 // "segue em anexo" (foi o que aconteceu com o link do WhatsApp Web).
 export async function enviarReciboLancamento(
   lancamentoId: string,
-  telefoneDestino?: string
+  telefoneDestino?: string,
+  opcoes?: { forcar?: boolean; jaReivindicado?: boolean }
 ): Promise<ResultadoRecibo> {
   const sql = getSql()
   const rows = await sql`SELECT * FROM lancamentos_financeiros WHERE id = ${lancamentoId} LIMIT 1`
@@ -33,6 +44,28 @@ export async function enviarReciboLancamento(
   const lancamento = rows[0]
   if (lancamento.status !== "pago") {
     return { ok: false, status: 400, erro: "Lançamento ainda não foi pago" }
+  }
+
+  // Proteção anti-duplicata: se o recibo já foi enviado (ex: automaticamente
+  // na baixa) há menos de 2 minutos, evita mandar 2x ou 3x no WhatsApp do cliente.
+  if (!opcoes?.jaReivindicado && !opcoes?.forcar && lancamento.recibo_enviado_em) {
+    const enviadoMs = new Date(String(lancamento.recibo_enviado_em)).getTime()
+    if (!Number.isNaN(enviadoMs) && Date.now() - enviadoMs < JANELA_ANTI_DUPLICATA_MS) {
+      let clienteNomeRecente = "Cliente"
+      if (lancamento.cliente_id) {
+        const cRows = await sql`SELECT nome FROM clientes WHERE id = ${lancamento.cliente_id} LIMIT 1`
+        if (cRows.length > 0 && cRows[0].nome) clienteNomeRecente = String(cRows[0].nome)
+      }
+      return {
+        ok: true,
+        enviadoPara: telefoneDestino || "",
+        cliente: clienteNomeRecente,
+        numero: String(lancamento.id).slice(-6).toUpperCase(),
+        nomeArquivo: "",
+        jaEnviadoRecentemente: true,
+        reciboEnviadoEm: String(lancamento.recibo_enviado_em),
+      }
+    }
   }
 
   let clienteNome = "Cliente"
@@ -126,6 +159,15 @@ export async function enviarReciboLancamento(
     return { ok: false, status: 502, erro: envio.erro || "Falha ao enviar o PDF pelo WhatsApp" }
   }
 
+  const agoraIso = new Date().toISOString()
+  if (!opcoes?.jaReivindicado) {
+    await sql`
+      UPDATE lancamentos_financeiros
+      SET recibo_enviado_em = ${agoraIso}
+      WHERE id = ${lancamentoId}
+    `.catch(() => {})
+  }
+
   await registrarMensagemBot({
     clienteId: clienteId ?? null,
     clienteNome,
@@ -135,5 +177,12 @@ export async function enviarReciboLancamento(
     autor: "bot",
   }).catch((e) => console.error("[recibo] falha ao registrar no histórico:", e))
 
-  return { ok: true, enviadoPara: clienteTelefone, cliente: clienteNome, numero: numeroRecibo, nomeArquivo }
+  return {
+    ok: true,
+    enviadoPara: clienteTelefone,
+    cliente: clienteNome,
+    numero: numeroRecibo,
+    nomeArquivo,
+    reciboEnviadoEm: agoraIso,
+  }
 }

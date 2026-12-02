@@ -24,6 +24,7 @@ function rowToLancamento(r: Record<string, unknown>): LancamentoFinanceiro {
     despesaFixa: r.despesa_fixa === true ? true : undefined,
     observacoes: (r.observacoes as string) ?? undefined,
     pixCopiaECola: (r.pix_copia_cola as string) ?? undefined,
+    reciboEnviadoEm: (r.recibo_enviado_em as string) ?? undefined,
   }
 }
 
