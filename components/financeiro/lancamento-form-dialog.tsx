@@ -21,7 +21,7 @@ import { useData } from "@/context/data-context"
 import type { FormaPagamento, LancamentoFinanceiro, TipoLancamento } from "@/lib/types"
 import { isPositiveNumberInput } from "@/lib/number"
 import { formatarDataInput, interpretarDataLocal } from "@/lib/date"
-import { datasMensaisAncoradas, nomeDaParcela } from "@/lib/parcelas"
+import { ajustarParcelaIrma, datasMensaisAncoradas, nomeDaParcela } from "@/lib/parcelas"
 import { formatarMoeda } from "@/lib/format"
 import { Switch } from "@/components/ui/switch"
 import { Plus, Copy, Check, Sparkles, Camera, Loader2, ScanLine } from "lucide-react"
@@ -124,7 +124,7 @@ function LancamentoFormFields({
   avisos?: string[]
   inicial?: InicialLancamento
 }) {
-  const { addLancamento, updateLancamento, clientes } = useData()
+  const { addLancamento, updateLancamento, clientes, lancamentos } = useData()
 
   const [tipo, setTipo] = useState<TipoLancamento>(lancamento?.tipo ?? "despesa")
   const [descricao, setDescricao] = useState(lancamento?.descricao ?? inicial?.descricao ?? "")
@@ -305,7 +305,17 @@ function LancamentoFormFields({
       pixCopiaECola: pixCopiaECola.trim() || undefined,
     }
     if (lancamento) {
+      const ajuste = ajustarParcelaIrma(lancamentos, lancamento, dados.valor)
+      if (ajuste && ajuste.valor <= 0) {
+        toast.error("Esse valor é igual ou maior que o que falta do orçamento. Para quitar, use \"Receber outro valor\".")
+        return
+      }
       updateLancamento(lancamento.id, dados)
+      const irma = ajuste && lancamentos.find((l) => l.id === ajuste.id)
+      if (ajuste && irma) {
+        updateLancamento(irma.id, { ...irma, valor: ajuste.valor })
+        toast.info(`A outra parcela do orçamento passou para ${formatarMoeda(ajuste.valor)}.`)
+      }
     } else if (repetir) {
       datasRepeticao.forEach((data, i) =>
         addLancamento({

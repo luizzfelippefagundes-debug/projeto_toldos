@@ -1,4 +1,4 @@
-import type { ParcelaLancamento } from "./types"
+import type { LancamentoFinanceiro, ParcelaLancamento } from "./types"
 
 const arredondar = (n: number) => Math.round(n * 100) / 100
 
@@ -118,4 +118,27 @@ export function datasMensaisAncoradas(
 // "STRADA" -> "STRADA (3/15)"; sem repetição, o nome fica como está.
 export function nomeDaParcela(descricao: string, indice: number, total: number): string {
   return total > 1 ? `${descricao} (${indice + 1}/${total})` : descricao
+}
+
+// Ao mudar o valor de uma parcela de orçamento na mão, a outra parcela pendente
+// absorve a diferença para o total não mudar. Devolve o novo valor dela (<= 0
+// significa que o valor digitado não cabe no orçamento) ou null se não há o que
+// ajustar.
+export function ajustarParcelaIrma(
+  lancamentos: LancamentoFinanceiro[],
+  editado: LancamentoFinanceiro,
+  novoValor: number
+): { id: string; valor: number } | null {
+  if (editado.tipo !== "receita" || editado.origem !== "orcamento" || !editado.origemId) return null
+  const diferenca = arredondar(novoValor - editado.valor)
+  if (diferenca === 0) return null
+  const pendentes = lancamentos.filter(
+    (l) =>
+      l.id !== editado.id &&
+      l.origem === "orcamento" &&
+      l.origemId === editado.origemId &&
+      l.status !== "pago"
+  )
+  if (pendentes.length !== 1) return null
+  return { id: pendentes[0].id, valor: arredondar(pendentes[0].valor - diferenca) }
 }

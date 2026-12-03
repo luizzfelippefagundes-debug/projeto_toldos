@@ -152,7 +152,7 @@ function gerarId(prefixo: string) {
 // Dispara chamada à API em background — erros mostram toast mas não revertem
 // o estado otimista, pois o dado já está na memória para o usuário.
 function apiPost(url: string, body: unknown) {
-  fetch(url, {
+  return fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -162,7 +162,7 @@ function apiPost(url: string, body: unknown) {
 }
 
 function apiPut(url: string, body: unknown, aoResponder?: (json: any) => void) {
-  fetch(url, {
+  return fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -173,6 +173,19 @@ function apiPut(url: string, body: unknown, aoResponder?: (json: any) => void) {
     .catch(() =>
       toast.error("Erro ao salvar no banco. Recarregue se o problema persistir.")
     )
+}
+
+// Parcelas do mesmo orçamento são gravadas em ordem: o recibo automático soma
+// as parcelas no banco, então a outra precisa estar salva antes da que paga.
+const filasPorOrcamento = new Map<string, Promise<unknown>>()
+
+function gravarEmOrdem(l: { origem?: string; origemId?: string | null }, gravar: () => Promise<unknown>) {
+  if (l.origem !== "orcamento" || !l.origemId) {
+    gravar()
+    return
+  }
+  const anterior = filasPorOrcamento.get(l.origemId)
+  filasPorOrcamento.set(l.origemId, anterior ? anterior.then(gravar) : gravar())
 }
 
 // O servidor manda o recibo em PDF sozinho quando um recebimento vira "pago"
@@ -970,7 +983,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ...dados,
     }
     setLancamentos((atual) => [novo, ...atual])
-    apiPost("/api/lancamentos", novo)
+    gravarEmOrdem(novo, () => apiPost("/api/lancamentos", novo))
     return novo
   }
 
@@ -996,7 +1009,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
     const payload = opcoes?.suprimirReciboAutomatico
       ? { ...atualizado, suprimirReciboAutomatico: true }
       : atualizado
-    apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id))
+    gravarEmOrdem(atualizado, () =>
+      apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id))
+    )
   }
 
   const removeLancamento: DataContextValue["removeLancamento"] = (id) => {

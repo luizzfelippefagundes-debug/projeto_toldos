@@ -119,16 +119,16 @@ export function LancamentoDetalheDialog({
         } else {
           // Abate o excesso do restante
           const novoRestante = Math.round((outroPendente.valor - diff) * 100) / 100
+          updateLancamento(outroPendente.id, {
+            ...outroPendente,
+            valor: novoRestante,
+          })
           updateLancamento(lancamento.id, {
             ...lancamento,
             valor: v,
             status: "pago",
             pagoEm: agora,
             formaPagamento: formaPagamentoRecebida as any,
-          })
-          updateLancamento(outroPendente.id, {
-            ...outroPendente,
-            valor: novoRestante,
           })
           toast.success(
             `Recebimento de ${formatarMoeda(v)} registrado! Saldo restante reduzido para ${formatarMoeda(novoRestante)}.`
@@ -138,16 +138,16 @@ export function LancamentoDetalheDialog({
         // Pagou menos do que o previsto da entrada
         const falta = Math.abs(diff)
         const novoRestante = Math.round((outroPendente.valor + falta) * 100) / 100
+        updateLancamento(outroPendente.id, {
+          ...outroPendente,
+          valor: novoRestante,
+        })
         updateLancamento(lancamento.id, {
           ...lancamento,
           valor: v,
           status: "pago",
           pagoEm: agora,
           formaPagamento: formaPagamentoRecebida as any,
-        })
-        updateLancamento(outroPendente.id, {
-          ...outroPendente,
-          valor: novoRestante,
         })
         toast.success(
           `Recebimento parcial de ${formatarMoeda(v)} registrado! Saldo restante ajustado para ${formatarMoeda(novoRestante)}.`
@@ -166,13 +166,6 @@ export function LancamentoDetalheDialog({
       // Parcela única (sem outra parcela vinculada)
       if (diff < 0) {
         const restante = Math.round((lancamento.valor - v) * 100) / 100
-        updateLancamento(lancamento.id, {
-          ...lancamento,
-          valor: v,
-          status: "pago",
-          pagoEm: agora,
-          formaPagamento: formaPagamentoRecebida as any,
-        })
         addLancamento({
           descricao: `${lancamento.descricao} · Saldo restante`,
           tipo: "receita",
@@ -184,6 +177,13 @@ export function LancamentoDetalheDialog({
           origem: lancamento.origem,
           origemId: lancamento.origemId,
           formaPagamento: lancamento.formaPagamento,
+        })
+        updateLancamento(lancamento.id, {
+          ...lancamento,
+          valor: v,
+          status: "pago",
+          pagoEm: agora,
+          formaPagamento: formaPagamentoRecebida as any,
         })
         toast.success(
           `Recebimento parcial de ${formatarMoeda(v)} registrado! Nova parcela de ${formatarMoeda(restante)} criada para o saldo restante.`
