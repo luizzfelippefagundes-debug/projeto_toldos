@@ -202,14 +202,15 @@ export async function POST(req: Request, { params }: { params: Promise<{ token: 
         })
       }
       // Notifica a equipe de produção (Colaboradores) no WhatsApp
+      const servicos = await sql`SELECT id, nome FROM servicos`
       notificarNovaDemandaOrcamento({
         numero: orcamento.numero,
         clienteNome,
-        material: orcamento.materialFechado || (orcamento.item as any)?.materialNome || null,
-        servico: orcamento.servicoFechado || (orcamento.item as any)?.servicoNome || null,
-        dimensoes: (orcamento.item as any)?.largura && (orcamento.item as any)?.altura
-          ? `${(orcamento.item as any).largura}m x ${(orcamento.item as any).altura}m`
-          : null,
+        item: orcamento.item,
+        materialPrincipal: r.material_fechado?.nome,
+        nomesServicos: Object.fromEntries(servicos.map((s) => [s.id, s.nome])),
+        total: orcamento.totalFechado,
+        observacao: r.observacao,
       }).catch((err) =>
         console.error("[assinar] falha ao notificar equipe de producao:", err)
       )

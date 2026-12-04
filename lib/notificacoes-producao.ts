@@ -1,7 +1,9 @@
 import { getSql } from "@/lib/db"
 import { enviarMensagemWhatsapp, enviarImagemWhatsapp } from "@/lib/evolution-api"
 import { registrarMensagemBot } from "@/lib/bot-registro"
-import { formatarData } from "@/lib/format"
+import { formatarData, formatarMoeda } from "@/lib/format"
+import { itensDoOrcamento } from "@/lib/orcamento-itens"
+import type { ItemAdicional, OrcamentoItem } from "@/lib/types"
 
 export const TELEFONES_PRODUCAO_PADRAO = [
   "5527998051301",
@@ -70,31 +72,68 @@ export async function notificarNovaDemandaPedidoRapido(pedido: {
     `🛠️ *Produto:* ${pedido.produtoNome || "Pedido de Produção"}${pedido.varianteNome ? ` (${pedido.varianteNome})` : ""}\n` +
     (pedido.acabamento ? `✨ *Acabamento:* ${pedido.acabamento}\n` : "") +
     (pedido.observacao ? `⚠️ *Instrução:* ${pedido.observacao}\n` : "") +
-    (prazo ? `📅 *Prazo:* ${prazo}\n` : "") +
-    `\n👉 Acesse o painel da produção para conferir!`
+    (prazo ? `📅 *Prazo:* ${prazo}\n` : "")
 
   await enviarNotificacaoEquipeProducao(mensagem)
 }
 
-export async function notificarNovaDemandaOrcamento(orcamento: {
+export interface DemandaOrcamento {
   numero: number
   clienteNome: string
-  material?: string | null
-  servico?: string | null
-  dimensoes?: string | null
+  item: OrcamentoItem
+  materialPrincipal?: string | null
+  nomesServicos: Record<string, string>
+  total?: number | null
   observacao?: string | null
-}): Promise<void> {
-  const mensagem =
-    `🔔 *Nova Demanda na Produção!*\n\n` +
-    `📋 *Ordem de Serviço (OS):* #${orcamento.numero}\n` +
-    `👤 *Cliente:* ${orcamento.clienteNome}\n` +
-    `🛠️ *Material/Item:* ${orcamento.material || "Comunicação Visual"}\n` +
-    (orcamento.servico ? `✨ *Serviço:* ${orcamento.servico}\n` : "") +
-    (orcamento.dimensoes ? `📏 *Medidas:* ${orcamento.dimensoes}\n` : "") +
-    (orcamento.observacao ? `⚠️ *Instrução:* ${orcamento.observacao}\n` : "") +
-    `\n👉 Acesse o painel da produção para conferir!`
+}
 
-  await enviarNotificacaoEquipeProducao(mensagem)
+export function montarMensagemDemandaOrcamento(demanda: DemandaOrcamento): string {
+  const { item } = demanda
+  const medida = (n: number) => n.toLocaleString("pt-BR")
+  const itens = itensDoOrcamento(item).map((parte, i) => ({
+    material:
+      (i === 0 ? demanda.materialPrincipal : (parte as ItemAdicional).materialFechado?.nome) ||
+      "Material não informado",
+    servico: demanda.nomesServicos[parte.servicoId],
+    medidas: parte.largura && parte.altura ? `${medida(parte.largura)}m x ${medida(parte.altura)}m` : null,
+    quantidade: parte.quantidadeUnidades > 1 ? ` (${parte.quantidadeUnidades} un.)` : "",
+    observacao: parte.observacao?.trim(),
+  }))
+  const servicos = [...new Set(itens.map((i) => i.servico).filter(Boolean))].join(", ")
+
+  const detalhes =
+    itens.length === 1
+      ? `🧱 *Material:* ${itens[0].material}\n` +
+        (itens[0].medidas ? `📏 *Medidas:* ${itens[0].medidas}${itens[0].quantidade}\n` : "") +
+        (itens[0].observacao ? `⚠️ *Instrução:* ${itens[0].observacao}\n` : "")
+      : `🧱 *Materiais e medidas:*\n` +
+        itens
+          .map(
+            (p, i) =>
+              `${i + 1}. ${p.material}` +
+              (p.medidas ? ` — ${p.medidas}${p.quantidade}` : p.quantidade) +
+              (p.observacao ? ` — ${p.observacao}` : "")
+          )
+          .join("\n") +
+        "\n"
+
+  // Mesma conta da tela de produção: % sobre o total, integral para cada colaborador.
+  const percentual = item.comissaoPercent ?? 0
+  const comissao = Math.round((Math.round((demanda.total ?? 0) * 100) / 100) * percentual) / 100
+
+  return (
+    `🔔 *Nova Demanda na Produção!*\n\n` +
+    `📋 *Ordem de Serviço (OS):* #${demanda.numero}\n` +
+    `👤 *Cliente:* ${demanda.clienteNome}\n` +
+    `🛠️ *Serviço:* ${servicos || "não informado no orçamento"}\n` +
+    detalhes +
+    (demanda.observacao ? `📝 *Observação:* ${demanda.observacao}\n` : "") +
+    (comissao > 0 ? `\n💰 *Comissão:* ${formatarMoeda(comissao)} para cada colaborador\n` : "")
+  )
+}
+
+export async function notificarNovaDemandaOrcamento(demanda: DemandaOrcamento): Promise<void> {
+  await enviarNotificacaoEquipeProducao(montarMensagemDemandaOrcamento(demanda))
 }
 
 export async function notificarAvisoTvEquipe(mensagem: string, icone?: string): Promise<void> {
