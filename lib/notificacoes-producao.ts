@@ -125,7 +125,7 @@ export function montarMensagemDemandaOrcamento(demanda: DemandaOrcamento): strin
     `🔔 *Nova Demanda na Produção!*\n\n` +
     `📋 *Ordem de Serviço (OS):* #${demanda.numero}\n` +
     `👤 *Cliente:* ${demanda.clienteNome}\n` +
-    `🛠️ *Serviço:* ${servicos || "não informado no orçamento"}\n` +
+    (servicos ? `🛠️ *Serviço:* ${servicos}\n` : "") +
     detalhes +
     (demanda.observacao ? `📝 *Observação:* ${demanda.observacao}\n` : "") +
     (comissao > 0 ? `\n💰 *Comissão:* ${formatarMoeda(comissao)} para cada colaborador\n` : "")

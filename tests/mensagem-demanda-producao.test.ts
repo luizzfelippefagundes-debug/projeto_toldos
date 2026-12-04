@@ -53,9 +53,9 @@ describe("mensagem de nova demanda para a produção", () => {
     expect(msg).toContain("2. LONA — 0,7m x 1,96m (2 un.) — Porta")
   })
 
-  it("avisa quando não há serviço e omite comissão quando não há bônus", () => {
+  it("omite a linha de serviço quando não há serviço e comissão quando não há bônus", () => {
     const msg = montar({ servicoId: "" })
-    expect(msg).toContain("*Serviço:* não informado no orçamento")
+    expect(msg).not.toContain("Serviço:")
     expect(msg).not.toContain("Comissão")
   })
 })
