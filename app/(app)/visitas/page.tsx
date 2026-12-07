@@ -92,6 +92,51 @@ function formatarDiaCurto(d: Date): string {
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`
 }
 
+const HORARIOS_RAPIDOS = [
+  "07:30",
+  "08:00",
+  "08:30",
+  "09:00",
+  "09:30",
+  "10:00",
+  "10:30",
+  "11:00",
+  "11:30",
+  "13:00",
+  "13:30",
+  "14:00",
+  "14:30",
+  "15:00",
+  "15:30",
+  "16:00",
+  "16:30",
+  "17:00",
+  "17:30",
+  "18:00",
+]
+
+function montarSemanasDoMes(mesBase: Date): Date[][] {
+  const ano = mesBase.getFullYear()
+  const mes = mesBase.getMonth()
+  const primeiroDia = new Date(ano, mes, 1)
+  const ultimoDia = new Date(ano, mes + 1, 0)
+  const inicioGrid = inicioDaSemana(primeiroDia)
+  const fimGrid = somarDiasData(inicioDaSemana(ultimoDia), 6)
+
+  const semanas: Date[][] = []
+  let cursor = inicioGrid
+  while (cursor <= fimGrid) {
+    semanas.push(Array.from({ length: 7 }, (_, i) => somarDiasData(cursor, i)))
+    cursor = somarDiasData(cursor, 7)
+  }
+  return semanas
+}
+
+function parseIsoLocal(iso: string): Date | null {
+  const [ano, mes, dia] = iso.split("-").map(Number)
+  if (!ano || !mes || !dia) return null
+  return new Date(ano, mes - 1, dia)
+}
 function formatarDataBr(iso: string): string {
   const [ano, mes, dia] = iso.split("-")
   if (!ano || !mes || !dia) return iso
@@ -170,6 +215,12 @@ export default function VisitasTecnicasPage() {
 
   const [buscaCliente, setBuscaCliente] = useState("")
   const [listaClientesAberta, setListaClientesAberta] = useState(false)
+  const [calendarioFormAberto, setCalendarioFormAberto] = useState(false)
+  const [mesCalendarioForm, setMesCalendarioForm] = useState(() => {
+    const h = new Date()
+    return new Date(h.getFullYear(), h.getMonth(), 1)
+  })
+  const [seletorHoraAberto, setSeletorHoraAberto] = useState(false)
 
   const diasDaSemana = useMemo(
     () => Array.from({ length: 7 }, (_, i) => somarDiasData(semanaInicio, i)),
@@ -200,14 +251,20 @@ export default function VisitasTecnicasPage() {
   }, [carregarVisitas])
 
   const abrirNovaVisita = (dataPadrao?: string) => {
+    const dataAlvo = dataPadrao || diaSelecionado || hojeIso
+    const dt = parseIsoLocal(dataAlvo) ?? new Date()
     setEditandoId(null)
-    setForm(formVazio(dataPadrao || diaSelecionado || hojeIso))
+    setForm(formVazio(dataAlvo))
+    setMesCalendarioForm(new Date(dt.getFullYear(), dt.getMonth(), 1))
+    setCalendarioFormAberto(false)
+    setSeletorHoraAberto(false)
     setBuscaCliente("")
     setListaClientesAberta(false)
     setModalAberto(true)
   }
 
   const abrirEdicao = (v: VisitaTecnica) => {
+    const dt = parseIsoLocal(v.data) ?? new Date()
     setEditandoId(v.id)
     setForm({
       clienteId: v.clienteId ?? "",
@@ -220,6 +277,9 @@ export default function VisitasTecnicasPage() {
       observacoes: v.observacoes ?? "",
       status: v.status,
     })
+    setMesCalendarioForm(new Date(dt.getFullYear(), dt.getMonth(), 1))
+    setCalendarioFormAberto(false)
+    setSeletorHoraAberto(false)
     setBuscaCliente("")
     setListaClientesAberta(false)
     setModalAberto(true)
@@ -255,23 +315,8 @@ export default function VisitasTecnicasPage() {
       .slice(0, 30)
   }, [clientes, buscaCliente])
 
-  const semanasDoMes = useMemo(() => {
-    const ano = mesCalendario.getFullYear()
-    const mes = mesCalendario.getMonth()
-    const primeiroDia = new Date(ano, mes, 1)
-    const ultimoDia = new Date(ano, mes + 1, 0)
-    const inicioGrid = inicioDaSemana(primeiroDia)
-    const fimGrid = somarDiasData(inicioDaSemana(ultimoDia), 6)
-
-    const semanas: Date[][] = []
-    let cursor = inicioGrid
-    while (cursor <= fimGrid) {
-      const semana = Array.from({ length: 7 }, (_, i) => somarDiasData(cursor, i))
-      semanas.push(semana)
-      cursor = somarDiasData(cursor, 7)
-    }
-    return semanas
-  }, [mesCalendario])
+  const semanasDoMes = useMemo(() => montarSemanasDoMes(mesCalendario), [mesCalendario])
+  const semanasDoMesForm = useMemo(() => montarSemanasDoMes(mesCalendarioForm), [mesCalendarioForm])
 
   const selecionarSemanaPorData = (d: Date) => {
     setSemanaInicio(inicioDaSemana(d))
@@ -1049,26 +1094,201 @@ export default function VisitasTecnicasPage() {
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label htmlFor="visita-data">Data *</Label>
-                <Input
-                  id="visita-data"
-                  type="date"
-                  value={form.data}
-                  onChange={(e) => setForm((p) => ({ ...p, data: e.target.value }))}
-                  required
-                />
+                <Label>Data *</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setCalendarioFormAberto((prev) => !prev)
+                    setSeletorHoraAberto(false)
+                    setListaClientesAberta(false)
+                  }}
+                  className="w-full justify-between font-normal cursor-pointer"
+                >
+                  <span className="flex items-center gap-2 truncate">
+                    <CalendarDays className="h-4 w-4 text-primary shrink-0" />
+                    <span>
+                      {(() => {
+                        const dt = parseIsoLocal(form.data)
+                        if (!dt) return formatarDataBr(form.data)
+                        return `${DIAS_SEMANA_CURTO[dt.getDay()]}, ${formatarDataBr(form.data)}`
+                      })()}
+                    </span>
+                  </span>
+                  <ChevronsUpDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
+                </Button>
               </div>
+
               <div className="space-y-1.5">
-                <Label htmlFor="visita-hora">Horário *</Label>
-                <Input
-                  id="visita-hora"
-                  type="time"
-                  value={form.horario}
-                  onChange={(e) => setForm((p) => ({ ...p, horario: e.target.value }))}
-                  required
-                />
+                <Label>Horário *</Label>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setSeletorHoraAberto((prev) => !prev)
+                    setCalendarioFormAberto(false)
+                    setListaClientesAberta(false)
+                  }}
+                  className="w-full justify-between font-normal cursor-pointer"
+                >
+                  <span className="flex items-center gap-2">
+                    <Clock className="h-4 w-4 text-primary shrink-0" />
+                    <span className="font-medium">{form.horario}</span>
+                  </span>
+                  <ChevronsUpDown className="h-3.5 w-3.5 opacity-50 shrink-0" />
+                </Button>
               </div>
             </div>
+
+            {calendarioFormAberto && (
+              <div className="rounded-xl border bg-popover p-3 shadow-md space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 cursor-pointer"
+                    onClick={() =>
+                      setMesCalendarioForm((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
+                    }
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="text-xs font-semibold capitalize">
+                    {mesCalendarioForm.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 cursor-pointer"
+                    onClick={() =>
+                      setMesCalendarioForm((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
+                    }
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-7 text-center text-[10px] font-semibold text-muted-foreground">
+                  <span>Seg</span>
+                  <span>Ter</span>
+                  <span>Qua</span>
+                  <span>Qui</span>
+                  <span>Sex</span>
+                  <span>Sáb</span>
+                  <span>Dom</span>
+                </div>
+
+                <div className="space-y-0.5">
+                  {semanasDoMesForm.map((semana) => (
+                    <div key={paraIsoLocal(semana[0])} className="grid grid-cols-7 gap-0.5">
+                      {semana.map((dia) => {
+                        const iso = paraIsoLocal(dia)
+                        const noMes = dia.getMonth() === mesCalendarioForm.getMonth()
+                        const selecionado = iso === form.data
+                        const ehHoje = iso === hojeIso
+                        return (
+                          <button
+                            key={iso}
+                            type="button"
+                            onClick={() => {
+                              setForm((p) => ({ ...p, data: iso }))
+                              setCalendarioFormAberto(false)
+                            }}
+                            className={cn(
+                              "h-8 rounded-md text-xs font-medium transition-colors cursor-pointer",
+                              !noMes && "opacity-30",
+                              selecionado
+                                ? "bg-primary text-primary-foreground font-bold"
+                                : ehHoje
+                                ? "bg-primary/15 text-primary font-semibold hover:bg-primary/25"
+                                : "hover:bg-accent"
+                            )}
+                          >
+                            {dia.getDate()}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-1.5 pt-1.5 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setForm((p) => ({ ...p, data: hojeIso }))
+                      setCalendarioFormAberto(false)
+                    }}
+                  >
+                    Hoje
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setForm((p) => ({ ...p, data: paraIsoLocal(somarDiasData(new Date(), 1)) }))
+                      setCalendarioFormAberto(false)
+                    }}
+                  >
+                    Amanhã
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {seletorHoraAberto && (
+              <div className="rounded-xl border bg-popover p-3 shadow-md space-y-2.5">
+                <div className="grid grid-cols-4 sm:grid-cols-5 gap-1.5">
+                  {HORARIOS_RAPIDOS.map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => {
+                        setForm((p) => ({ ...p, horario: h }))
+                        setSeletorHoraAberto(false)
+                      }}
+                      className={cn(
+                        "rounded-md py-1.5 text-xs font-medium border transition-colors cursor-pointer",
+                        form.horario === h
+                          ? "bg-primary text-primary-foreground border-primary font-bold"
+                          : "bg-background hover:bg-accent border-border/60"
+                      )}
+                    >
+                      {h}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 pt-1.5 border-t">
+                  <Label htmlFor="visita-hora-manual" className="text-xs text-muted-foreground shrink-0">
+                    Outro horário:
+                  </Label>
+                  <Input
+                    id="visita-hora-manual"
+                    value={form.horario}
+                    onChange={(e) => setForm((p) => ({ ...p, horario: e.target.value }))}
+                    placeholder="09:15"
+                    maxLength={5}
+                    className="h-8 w-24 text-xs"
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 text-xs ml-auto cursor-pointer"
+                    onClick={() => setSeletorHoraAberto(false)}
+                  >
+                    OK
+                  </Button>
+                </div>
+              </div>
+            )}
 
             <div className="space-y-1.5">
               <Label htmlFor="visita-endereco">Endereço (onde ir) *</Label>
