@@ -302,3 +302,20 @@ export interface LancamentoFinanceiro {
   // Timestamp ISO do último envio de recibo em PDF pelo WhatsApp (evita duplicidade)
   reciboEnviadoEm?: string
 }
+
+export type StatusVisitaTecnica = "agendada" | "realizada" | "cancelada"
+
+export interface VisitaTecnica {
+  id: string
+  clienteId?: string
+  clienteNome: string
+  clienteTelefone?: string
+  endereco: string
+  data: string // YYYY-MM-DD
+  horario: string // HH:MM
+  responsavel?: string
+  observacoes?: string
+  status: StatusVisitaTecnica
+  criadoEm: string
+  atualizadoEm: string
+}

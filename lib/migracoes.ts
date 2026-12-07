@@ -8,6 +8,7 @@ let clientesCpfPronto = false
 let pedidosRapidosProntos = false
 let rhContrachequePronto = false
 let mensalidadeSistemaPronta = false
+let visitasTecnicasProntas = false
 
 // Colunas novas em tabelas que já existem em produção. Também estão em
 // scripts/migrate.sql; rodar aqui (uma vez por instância) evita depender de
@@ -152,4 +153,26 @@ export async function garantirTabelaMensalidadeSistema() {
     )
   `
   mensalidadeSistemaPronta = true
+}
+
+export async function garantirTabelaVisitasTecnicas() {
+  if (visitasTecnicasProntas) return
+  const sql = getSql()
+  await sql`
+    CREATE TABLE IF NOT EXISTS visitas_tecnicas (
+      id TEXT PRIMARY KEY,
+      cliente_id TEXT,
+      cliente_nome TEXT NOT NULL,
+      cliente_telefone TEXT,
+      endereco TEXT NOT NULL,
+      data TEXT NOT NULL,
+      horario TEXT NOT NULL,
+      responsavel TEXT,
+      observacoes TEXT,
+      status TEXT NOT NULL DEFAULT 'agendada',
+      criado_em TEXT NOT NULL,
+      atualizado_em TEXT NOT NULL
+    )
+  `
+  visitasTecnicasProntas = true
 }

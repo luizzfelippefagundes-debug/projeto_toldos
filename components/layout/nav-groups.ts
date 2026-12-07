@@ -24,6 +24,7 @@ import {
   Coins,
   ShoppingBag,
   LifeBuoy,
+  CalendarDays,
   type LucideIcon,
 } from "lucide-react"
 import type { Papel } from "@/lib/types"
@@ -65,6 +66,7 @@ export const gruposNavegacao: NavGroup[] = [
       { label: "Gráfica Rápida", href: "/grafica-rapida", icon: Zap },
       { label: "Novo Orçamento", href: "/orcamentos/novo", icon: FilePlus2 },
       { label: "Retornos", href: "/retornos", icon: PhoneCall },
+      { label: "Visitas Técnicas", href: "/visitas", icon: CalendarDays },
       { label: "Área do Vendedor", href: "/vendedor", icon: Smartphone, donoApenas: true },
       {
         label: "Histórico de Orçamentos",
