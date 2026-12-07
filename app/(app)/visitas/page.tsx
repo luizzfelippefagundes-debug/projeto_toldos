@@ -221,6 +221,7 @@ export default function VisitasTecnicasPage() {
     return new Date(h.getFullYear(), h.getMonth(), 1)
   })
   const [seletorHoraAberto, setSeletorHoraAberto] = useState(false)
+  const [notificarClienteWhatsapp, setNotificarClienteWhatsapp] = useState(true)
 
   const diasDaSemana = useMemo(
     () => Array.from({ length: 7 }, (_, i) => somarDiasData(semanaInicio, i)),
@@ -260,6 +261,7 @@ export default function VisitasTecnicasPage() {
     setSeletorHoraAberto(false)
     setBuscaCliente("")
     setListaClientesAberta(false)
+    setNotificarClienteWhatsapp(true)
     setModalAberto(true)
   }
 
@@ -282,6 +284,7 @@ export default function VisitasTecnicasPage() {
     setSeletorHoraAberto(false)
     setBuscaCliente("")
     setListaClientesAberta(false)
+    setNotificarClienteWhatsapp(true)
     setModalAberto(true)
   }
 
@@ -343,6 +346,7 @@ export default function VisitasTecnicasPage() {
         responsavel: form.responsavel.trim() || undefined,
         observacoes: form.observacoes.trim() || undefined,
         status: form.status,
+        notificarCliente: !editandoId ? notificarClienteWhatsapp : undefined,
       }
 
       const res = await fetch(editandoId ? `/api/visitas/${editandoId}` : "/api/visitas", {
@@ -356,7 +360,18 @@ export default function VisitasTecnicasPage() {
         throw new Error(err?.erro || "Erro ao salvar visita")
       }
 
-      toast.success(editandoId ? "Visita atualizada!" : "Visita técnica marcada!")
+      const salvo = await res.json().catch(() => ({}))
+      if (editandoId) {
+        toast.success("Visita atualizada!")
+      } else if (notificarClienteWhatsapp && form.clienteTelefone.trim()) {
+        toast.success(
+          salvo?.clienteNotificado
+            ? "Visita marcada e cliente avisado no WhatsApp!"
+            : "Visita marcada! (Não foi possível enviar o WhatsApp agora.)"
+        )
+      } else {
+        toast.success("Visita técnica marcada!")
+      }
       setModalAberto(false)
       await carregarVisitas()
     } catch (err) {
@@ -1350,6 +1365,25 @@ export default function VisitasTecnicasPage() {
                 rows={3}
               />
             </div>
+
+            {!editandoId && (
+              <label className="flex items-start gap-2.5 rounded-lg border border-border/70 bg-muted/30 p-3 text-xs cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={notificarClienteWhatsapp}
+                  onChange={(e) => setNotificarClienteWhatsapp(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-border accent-primary cursor-pointer"
+                />
+                <span className="space-y-0.5">
+                  <span className="block font-semibold text-foreground">
+                    Avisar cliente no WhatsApp agora
+                  </span>
+                  <span className="block text-muted-foreground">
+                    O robô confirma data, horário e endereço na hora (se tiver telefone). Lembretes automáticos também são enviados antes da visita.
+                  </span>
+                </span>
+              </label>
+            )}
 
             <DialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
               <Button

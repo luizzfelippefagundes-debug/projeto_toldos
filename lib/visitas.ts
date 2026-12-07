@@ -20,3 +20,9 @@ export function mapearVisitaRow(r: Record<string, unknown>): VisitaTecnica {
 export function linkGoogleMaps(endereco: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(endereco)}`
 }
+
+export function formatarDataVisitaBr(iso: string): string {
+  const [ano, mes, dia] = iso.split("-")
+  if (!ano || !mes || !dia) return iso
+  return `${dia}/${mes}/${ano}`
+}

@@ -174,5 +174,9 @@ export async function garantirTabelaVisitasTecnicas() {
       atualizado_em TEXT NOT NULL
     )
   `
+  await sql`ALTER TABLE visitas_tecnicas ADD COLUMN IF NOT EXISTS aviso_cliente_1d_em TEXT`
+  await sql`ALTER TABLE visitas_tecnicas ADD COLUMN IF NOT EXISTS aviso_kaio_3d_em TEXT`
+  await sql`ALTER TABLE visitas_tecnicas ADD COLUMN IF NOT EXISTS aviso_kaio_1d_em TEXT`
+  await sql`ALTER TABLE visitas_tecnicas ADD COLUMN IF NOT EXISTS aviso_kaio_hoje_em TEXT`
   visitasTecnicasProntas = true
 }

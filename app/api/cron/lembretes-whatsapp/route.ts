@@ -4,6 +4,7 @@ import { garantirColunasOrcamentos, garantirColunasLancamentos } from "@/lib/mig
 import { enviarMensagemWhatsapp } from "@/lib/evolution-api"
 import { registrarMensagemBot } from "@/lib/bot-registro"
 import { formatarMoeda } from "@/lib/format"
+import { executarLembretesVisitasTecnicas } from "@/lib/visitas-notificacoes"
 
 // Lembretes automáticos pro CLIENTE via WhatsApp (diferente de
 // /api/cron/alertas, que avisa o dono por e-mail). Dispara uma vez por
@@ -71,5 +72,11 @@ export async function GET(req: Request) {
     enviados++
   }
 
-  return NextResponse.json({ ok: true, enviados })
+  const visitasResumo = await executarLembretesVisitasTecnicas()
+
+  return NextResponse.json({
+    ok: true,
+    enviados: enviados + visitasResumo.enviadosCliente + visitasResumo.enviadosKaio,
+    visitas: visitasResumo,
+  })
 }

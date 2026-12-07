@@ -4,6 +4,7 @@ import { getSql } from "@/lib/db"
 import { garantirTabelaVisitasTecnicas } from "@/lib/migracoes"
 import type { StatusVisitaTecnica, VisitaTecnica } from "@/lib/types"
 import { mapearVisitaRow } from "@/lib/visitas"
+import { notificarClienteVisitaMarcada } from "@/lib/visitas-notificacoes"
 
 export async function GET(req: Request) {
   await garantirTabelaVisitasTecnicas()
@@ -80,5 +81,11 @@ export async function POST(req: Request) {
     )
   `
 
-  return NextResponse.json(visita, { status: 201 })
+  const notificarCliente = body.notificarCliente !== false
+  let clienteNotificado = false
+  if (notificarCliente && visita.clienteTelefone) {
+    clienteNotificado = await notificarClienteVisitaMarcada(visita).catch(() => false)
+  }
+
+  return NextResponse.json({ ...visita, clienteNotificado }, { status: 201 })
 }
