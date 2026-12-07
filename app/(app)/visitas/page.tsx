@@ -29,9 +29,11 @@ import { linkGoogleMaps } from "@/lib/visitas"
 import type { StatusVisitaTecnica, VisitaTecnica } from "@/lib/types"
 import {
   CalendarDays,
+  Check,
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  ChevronsUpDown,
   Clock,
   ExternalLink,
   MapPin,
@@ -39,8 +41,10 @@ import {
   Pencil,
   Plus,
   RotateCcw,
+  Search,
   Trash2,
   User,
+  X,
   XCircle,
 } from "lucide-react"
 
@@ -137,6 +141,14 @@ export default function VisitasTecnicasPage() {
   const [form, setForm] = useState<FormVisitaState>(() => formVazio(paraIsoLocal(new Date())))
   const [salvando, setSalvando] = useState(false)
 
+  // Modal de seleção de semana/data
+  const [modalSemanaAberto, setModalSemanaAberto] = useState(false)
+  const [dataIrPara, setDataIrPara] = useState(() => paraIsoLocal(new Date()))
+
+  // Busca de cliente cadastrado no modal de visita
+  const [buscaCliente, setBuscaCliente] = useState("")
+  const [listaClientesAberta, setListaClientesAberta] = useState(false)
+
   const diasDaSemana = useMemo(
     () => Array.from({ length: 7 }, (_, i) => somarDiasData(semanaInicio, i)),
     [semanaInicio]
@@ -168,6 +180,8 @@ export default function VisitasTecnicasPage() {
   const abrirNovaVisita = (dataPadrao?: string) => {
     setEditandoId(null)
     setForm(formVazio(dataPadrao || hojeIso))
+    setBuscaCliente("")
+    setListaClientesAberta(false)
     setModalAberto(true)
   }
 
@@ -184,12 +198,15 @@ export default function VisitasTecnicasPage() {
       observacoes: v.observacoes ?? "",
       status: v.status,
     })
+    setBuscaCliente("")
+    setListaClientesAberta(false)
     setModalAberto(true)
   }
 
   const selecionarCliente = (clienteId: string | null) => {
-    if (!clienteId || clienteId === "__manual__") {
+    if (!clienteId) {
       setForm((prev) => ({ ...prev, clienteId: "" }))
+      setListaClientesAberta(false)
       return
     }
     const c = clientes.find((item) => item.id === clienteId)
@@ -200,6 +217,28 @@ export default function VisitasTecnicasPage() {
       clienteNome: c.nome,
       clienteTelefone: c.telefone ?? "",
     }))
+    setBuscaCliente("")
+    setListaClientesAberta(false)
+  }
+
+  const clientesFiltrados = useMemo(() => {
+    const q = buscaCliente.trim().toLowerCase()
+    if (!q) return clientes.slice(0, 30)
+    return clientes
+      .filter(
+        (c) =>
+          c.nome.toLowerCase().includes(q) ||
+          (c.telefone && c.telefone.toLowerCase().includes(q))
+      )
+      .slice(0, 30)
+  }, [clientes, buscaCliente])
+
+  const irParaDataSemana = (isoData: string) => {
+    if (!isoData) return
+    const [ano, mes, dia] = isoData.split("-").map(Number)
+    if (!ano || !mes || !dia) return
+    setSemanaInicio(inicioDaSemana(new Date(ano, mes - 1, dia)))
+    setModalSemanaAberto(false)
   }
 
   const salvarVisita = async (e: React.FormEvent) => {
@@ -327,34 +366,48 @@ export default function VisitasTecnicasPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
-            size="sm"
+            size="icon"
+            className="h-8 w-8 cursor-pointer"
             onClick={() => setSemanaInicio((prev) => somarDiasData(prev, -7))}
-            className="cursor-pointer"
+            title="Semana anterior"
           >
-            <ChevronLeft className="h-4 w-4 mr-1" />
-            Anterior
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSemanaInicio(inicioDaSemana(new Date()))}
-            className="cursor-pointer"
-          >
-            Esta semana
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setSemanaInicio((prev) => somarDiasData(prev, 7))}
-            className="cursor-pointer"
-          >
-            Próxima
-            <ChevronRight className="h-4 w-4 ml-1" />
+            <ChevronLeft className="h-4 w-4" />
           </Button>
 
-          <span className="ml-1 text-sm font-semibold">
-            {formatarDiaCurto(diasDaSemana[0])} – {formatarDiaCurto(diasDaSemana[6])}/{diasDaSemana[6].getFullYear()}
-          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setDataIrPara(inicioIso)
+              setModalSemanaAberto(true)
+            }}
+            className="h-8 gap-2 font-semibold cursor-pointer"
+            title="Clique para escolher uma data ou semana"
+          >
+            <CalendarDays className="h-4 w-4 text-primary" />
+            <span>
+              {formatarDiaCurto(diasDaSemana[0])} – {formatarDiaCurto(diasDaSemana[6])}/{diasDaSemana[6].getFullYear()}
+            </span>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="icon"
+            className="h-8 w-8 cursor-pointer"
+            onClick={() => setSemanaInicio((prev) => somarDiasData(prev, 7))}
+            title="Próxima semana"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setSemanaInicio(inicioDaSemana(new Date()))}
+            className="h-8 text-xs cursor-pointer"
+          >
+            Hoje
+          </Button>
 
           {contadores.hoje > 0 && (
             <Badge className="bg-primary/15 text-primary border-primary/30">
@@ -581,24 +634,75 @@ export default function VisitasTecnicasPage() {
           </DialogHeader>
 
           <form onSubmit={salvarVisita} className="space-y-4">
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 relative">
               <Label>Cliente cadastrado (opcional)</Label>
-              <Select
-                value={form.clienteId || "__manual__"}
-                onValueChange={selecionarCliente}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Selecionar cliente ou digitar abaixo" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="__manual__">Digitar manualmente</SelectItem>
-                  {clientes.map((c) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.nome} {c.telefone ? `(${c.telefone})` : ""}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setListaClientesAberta((prev) => !prev)}
+                  className="w-full justify-between font-normal cursor-pointer"
+                >
+                  <span className="truncate">
+                    {form.clienteId
+                      ? clientes.find((c) => c.id === form.clienteId)?.nome ?? form.clienteNome
+                      : "Buscar cliente cadastrado (ou digite abaixo)"}
+                  </span>
+                  <ChevronsUpDown className="h-4 w-4 opacity-50 shrink-0" />
+                </Button>
+                {form.clienteId && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => selecionarCliente(null)}
+                    title="Limpar vínculo com cliente"
+                    className="shrink-0 cursor-pointer"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+
+              {listaClientesAberta && (
+                <div className="rounded-lg border bg-popover p-2 shadow-md space-y-2">
+                  <div className="relative">
+                    <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                    <Input
+                      value={buscaCliente}
+                      onChange={(e) => setBuscaCliente(e.target.value)}
+                      placeholder="Buscar por nome ou telefone..."
+                      className="pl-8 h-8 text-xs"
+                      autoFocus
+                    />
+                  </div>
+                  <div className="max-h-44 overflow-y-auto space-y-0.5">
+                    {clientesFiltrados.length === 0 ? (
+                      <p className="text-xs text-muted-foreground text-center py-3">
+                        Nenhum cliente encontrado.
+                      </p>
+                    ) : (
+                      clientesFiltrados.map((c) => (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => selecionarCliente(c.id)}
+                          className={cn(
+                            "w-full flex items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left text-xs hover:bg-accent cursor-pointer",
+                            form.clienteId === c.id && "bg-accent font-semibold"
+                          )}
+                        >
+                          <span className="truncate">{c.nome}</span>
+                          <span className="flex items-center gap-1.5 text-muted-foreground shrink-0">
+                            {c.telefone}
+                            {form.clienteId === c.id && <Check className="h-3.5 w-3.5 text-primary" />}
+                          </span>
+                        </button>
+                      ))
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -715,6 +819,87 @@ export default function VisitasTecnicasPage() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Modal para escolher semana / data */}
+      <Dialog open={modalSemanaAberto} onOpenChange={setModalSemanaAberto}>
+        <DialogContent className="sm:max-w-sm">
+          <DialogHeader>
+            <DialogTitle>Ir para semana</DialogTitle>
+            <DialogDescription>
+              Escolha qualquer data para abrir a semana dela na agenda.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="ir-para-data">Data</Label>
+              <Input
+                id="ir-para-data"
+                type="date"
+                value={dataIrPara}
+                onChange={(e) => setDataIrPara(e.target.value)}
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                onClick={() => {
+                  setSemanaInicio(inicioDaSemana(new Date()))
+                  setModalSemanaAberto(false)
+                }}
+              >
+                Esta semana
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                onClick={() => {
+                  setSemanaInicio(somarDiasData(inicioDaSemana(new Date()), 7))
+                  setModalSemanaAberto(false)
+                }}
+              >
+                Próxima semana
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="cursor-pointer"
+                onClick={() => {
+                  setSemanaInicio(somarDiasData(inicioDaSemana(new Date()), 14))
+                  setModalSemanaAberto(false)
+                }}
+              >
+                Daqui 2 semanas
+              </Button>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setModalSemanaAberto(false)}
+              className="cursor-pointer"
+            >
+              Fechar
+            </Button>
+            <Button
+              type="button"
+              onClick={() => irParaDataSemana(dataIrPara)}
+              className="cursor-pointer"
+            >
+              Abrir semana
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
