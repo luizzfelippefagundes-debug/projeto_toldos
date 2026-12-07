@@ -163,7 +163,10 @@ export default function VisitasTecnicasPage() {
   const [salvando, setSalvando] = useState(false)
 
   const [modalSemanaAberto, setModalSemanaAberto] = useState(false)
-  const [dataIrPara, setDataIrPara] = useState(() => paraIsoLocal(new Date()))
+  const [mesCalendario, setMesCalendario] = useState(() => {
+    const h = new Date()
+    return new Date(h.getFullYear(), h.getMonth(), 1)
+  })
 
   const [buscaCliente, setBuscaCliente] = useState("")
   const [listaClientesAberta, setListaClientesAberta] = useState(false)
@@ -252,11 +255,26 @@ export default function VisitasTecnicasPage() {
       .slice(0, 30)
   }, [clientes, buscaCliente])
 
-  const irParaDataSemana = (isoData: string) => {
-    if (!isoData) return
-    const [ano, mes, dia] = isoData.split("-").map(Number)
-    if (!ano || !mes || !dia) return
-    setSemanaInicio(inicioDaSemana(new Date(ano, mes - 1, dia)))
+  const semanasDoMes = useMemo(() => {
+    const ano = mesCalendario.getFullYear()
+    const mes = mesCalendario.getMonth()
+    const primeiroDia = new Date(ano, mes, 1)
+    const ultimoDia = new Date(ano, mes + 1, 0)
+    const inicioGrid = inicioDaSemana(primeiroDia)
+    const fimGrid = somarDiasData(inicioDaSemana(ultimoDia), 6)
+
+    const semanas: Date[][] = []
+    let cursor = inicioGrid
+    while (cursor <= fimGrid) {
+      const semana = Array.from({ length: 7 }, (_, i) => somarDiasData(cursor, i))
+      semanas.push(semana)
+      cursor = somarDiasData(cursor, 7)
+    }
+    return semanas
+  }, [mesCalendario])
+
+  const selecionarSemanaPorData = (d: Date) => {
+    setSemanaInicio(inicioDaSemana(d))
     setDiaSelecionado(null)
     setModalSemanaAberto(false)
   }
@@ -649,11 +667,11 @@ export default function VisitasTecnicasPage() {
               variant="outline"
               size="sm"
               onClick={() => {
-                setDataIrPara(inicioIso)
+                setMesCalendario(new Date(semanaInicio.getFullYear(), semanaInicio.getMonth(), 1))
                 setModalSemanaAberto(true)
               }}
               className="h-9 gap-2 font-semibold cursor-pointer"
-              title="Clique para escolher uma data ou semana"
+              title="Clique para escolher uma semana no calendário"
             >
               <CalendarDays className="h-4 w-4 text-primary" />
               <span>
@@ -1124,38 +1142,105 @@ export default function VisitasTecnicasPage() {
         </DialogContent>
       </Dialog>
 
-      {/* Modal para escolher semana / data */}
+      {/* Modal para escolher semana com calendário inline */}
       <Dialog open={modalSemanaAberto} onOpenChange={setModalSemanaAberto}>
         <DialogContent className="sm:max-w-sm">
           <DialogHeader>
-            <DialogTitle>Ir para semana</DialogTitle>
+            <DialogTitle>Escolher Semana</DialogTitle>
             <DialogDescription>
-              Escolha qualquer data para abrir a semana dela na agenda.
+              Clique em qualquer dia do calendário para abrir a semana.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor="ir-para-data">Data</Label>
-              <Input
-                id="ir-para-data"
-                type="date"
-                value={dataIrPara}
-                onChange={(e) => setDataIrPara(e.target.value)}
-              />
+            {/* Cabeçalho do mês */}
+            <div className="flex items-center justify-between">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 cursor-pointer"
+                onClick={() =>
+                  setMesCalendario((prev) => new Date(prev.getFullYear(), prev.getMonth() - 1, 1))
+                }
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
+              <span className="text-sm font-semibold capitalize">
+                {mesCalendario.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+              </span>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                className="h-8 w-8 cursor-pointer"
+                onClick={() =>
+                  setMesCalendario((prev) => new Date(prev.getFullYear(), prev.getMonth() + 1, 1))
+                }
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
             </div>
 
-            <div className="flex flex-wrap gap-2">
+            {/* Grade do calendário por semanas */}
+            <div className="space-y-1">
+              <div className="grid grid-cols-7 text-center text-[11px] font-semibold text-muted-foreground pb-1">
+                <span>Seg</span>
+                <span>Ter</span>
+                <span>Qua</span>
+                <span>Qui</span>
+                <span>Sex</span>
+                <span>Sáb</span>
+                <span>Dom</span>
+              </div>
+
+              <div className="space-y-1">
+                {semanasDoMes.map((semana) => {
+                  const semanaIso = paraIsoLocal(semana[0])
+                  const semanaAtiva = semanaIso === inicioIso
+                  return (
+                    <button
+                      key={semanaIso}
+                      type="button"
+                      onClick={() => selecionarSemanaPorData(semana[0])}
+                      className={cn(
+                        "w-full grid grid-cols-7 rounded-lg py-1.5 text-center text-xs transition-colors cursor-pointer",
+                        semanaAtiva
+                          ? "bg-primary/20 text-primary font-bold ring-1 ring-primary/40"
+                          : "hover:bg-accent"
+                      )}
+                    >
+                      {semana.map((dia) => {
+                        const iso = paraIsoLocal(dia)
+                        const noMes = dia.getMonth() === mesCalendario.getMonth()
+                        const ehHoje = iso === hojeIso
+                        return (
+                          <span
+                            key={iso}
+                            className={cn(
+                              "mx-auto flex h-7 w-7 items-center justify-center rounded-full",
+                              !noMes && "opacity-35",
+                              ehHoje && "bg-primary text-primary-foreground font-bold"
+                            )}
+                          >
+                            {dia.getDate()}
+                          </span>
+                        )
+                      })}
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Atalhos rápidos */}
+            <div className="flex flex-wrap gap-1.5 pt-2 border-t">
               <Button
                 type="button"
                 variant="outline"
                 size="sm"
-                className="cursor-pointer"
-                onClick={() => {
-                  setSemanaInicio(inicioDaSemana(new Date()))
-                  setDiaSelecionado(null)
-                  setModalSemanaAberto(false)
-                }}
+                className="h-7 text-xs cursor-pointer"
+                onClick={() => selecionarSemanaPorData(new Date())}
               >
                 Esta semana
               </Button>
@@ -1163,12 +1248,8 @@ export default function VisitasTecnicasPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="cursor-pointer"
-                onClick={() => {
-                  setSemanaInicio(somarDiasData(inicioDaSemana(new Date()), 7))
-                  setDiaSelecionado(null)
-                  setModalSemanaAberto(false)
-                }}
+                className="h-7 text-xs cursor-pointer"
+                onClick={() => selecionarSemanaPorData(somarDiasData(new Date(), 7))}
               >
                 Próxima semana
               </Button>
@@ -1176,35 +1257,13 @@ export default function VisitasTecnicasPage() {
                 type="button"
                 variant="outline"
                 size="sm"
-                className="cursor-pointer"
-                onClick={() => {
-                  setSemanaInicio(somarDiasData(inicioDaSemana(new Date()), 14))
-                  setDiaSelecionado(null)
-                  setModalSemanaAberto(false)
-                }}
+                className="h-7 text-xs cursor-pointer"
+                onClick={() => selecionarSemanaPorData(somarDiasData(new Date(), 14))}
               >
                 Daqui 2 semanas
               </Button>
             </div>
           </div>
-
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setModalSemanaAberto(false)}
-              className="cursor-pointer"
-            >
-              Fechar
-            </Button>
-            <Button
-              type="button"
-              onClick={() => irParaDataSemana(dataIrPara)}
-              className="cursor-pointer"
-            >
-              Abrir semana
-            </Button>
-          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
