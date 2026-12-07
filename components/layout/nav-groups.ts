@@ -65,15 +65,13 @@ export const gruposNavegacao: NavGroup[] = [
       { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
       { label: "Gráfica Rápida", href: "/grafica-rapida", icon: Zap },
       { label: "Novo Orçamento", href: "/orcamentos/novo", icon: FilePlus2 },
-      { label: "Retornos", href: "/retornos", icon: PhoneCall },
+    ],
+  },
+  {
+    title: "Comercial & Clientes",
+    items: [
       { label: "Visitas Técnicas", href: "/visitas", icon: CalendarDays },
-      { label: "Área do Vendedor", href: "/vendedor", icon: Smartphone, donoApenas: true },
-      {
-        label: "Histórico de Orçamentos",
-        href: "/orcamentos",
-        icon: History,
-        papeis: ["financeiro"],
-      },
+      { label: "Retornos", href: "/retornos", icon: PhoneCall },
       {
         label: "Orçamentos Site",
         href: "/orcamentos-loja",
@@ -82,16 +80,38 @@ export const gruposNavegacao: NavGroup[] = [
         contador: "orcamentosLojaAbertos",
       },
       {
+        label: "Histórico de Orçamentos",
+        href: "/orcamentos",
+        icon: History,
+        papeis: ["financeiro"],
+      },
+      { label: "Clientes", href: "/clientes", icon: Users },
+      { label: "Área do Vendedor", href: "/vendedor", icon: Smartphone, donoApenas: true },
+    ],
+  },
+  {
+    title: "Produção & Telão",
+    items: [
+      {
         label: "Produção",
         href: "/producao",
         icon: Factory,
         papeis: ["producao"],
       },
-      { label: "Central do Bot", href: "/bot", icon: Bot },
-      { label: "Transmissão", href: "/transmissao", icon: Radio, donoApenas: true },
-      { label: "Clientes", href: "/clientes", icon: Users },
       { label: "Central do Telão", href: "/avisos-tv", icon: SlidersHorizontal, donoApenas: true },
       { label: "Painel TV", href: "/tv", icon: Tv2, externo: true, donoApenas: true },
+    ],
+  },
+  {
+    title: "WhatsApp & Bot",
+    items: [
+      { label: "Central do Bot", href: "/bot", icon: Bot },
+      { label: "Transmissão", href: "/transmissao", icon: Radio, donoApenas: true },
+    ],
+  },
+  {
+    title: "Equipe & Controle",
+    items: [
       { label: "Equipe & RH", href: "/equipe", icon: Users2 },
       { label: "Exclusões", href: "/exclusoes", icon: ArchiveX, donoApenas: true },
     ],
