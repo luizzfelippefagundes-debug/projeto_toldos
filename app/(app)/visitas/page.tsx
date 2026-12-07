@@ -617,125 +617,129 @@ export default function VisitasTecnicasPage() {
   }
 
   return (
-    <div className="space-y-6 p-4 md:p-6 max-w-7xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 p-3 sm:p-4 md:p-6 pb-24 md:pb-8 max-w-7xl mx-auto">
       {/* Cabeçalho */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight flex items-center gap-2.5">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-primary/15 text-primary">
-              <CalendarDays className="h-5 w-5" />
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight flex items-center gap-2.5">
+            <span className="inline-flex h-8 w-8 sm:h-9 sm:w-9 items-center justify-center rounded-xl bg-primary/15 text-primary shrink-0">
+              <CalendarDays className="h-4 w-4 sm:h-5 sm:w-5" />
             </span>
             Visitas Técnicas
           </h1>
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="text-xs sm:text-sm text-muted-foreground mt-1">
             Agenda da semana, horários e endereços para atendimento externo.
           </p>
         </div>
 
-        <Button onClick={() => abrirNovaVisita()} className="gap-2 h-10 px-4 font-semibold cursor-pointer">
+        <Button onClick={() => abrirNovaVisita()} className="w-full sm:w-auto gap-2 h-10 px-4 font-semibold cursor-pointer">
           <Plus className="h-4 w-4" />
           Marcar Visita
         </Button>
       </div>
 
       {/* Cards de resumo */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="rounded-xl border bg-card p-4 flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
-            <CalendarClock className="h-5 w-5" />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
+        <div className="rounded-xl border bg-card p-3 sm:p-4 flex items-center gap-3">
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-primary/15 text-primary flex items-center justify-center shrink-0">
+            <CalendarClock className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-xs text-muted-foreground font-medium">Visitas Hoje</p>
-            <p className="text-2xl font-bold leading-tight">{contadores.hoje}</p>
-            {contadores.proximaHoje && (
+            <p className="text-[11px] sm:text-xs text-muted-foreground font-medium truncate">Visitas Hoje</p>
+            <p className="text-xl sm:text-2xl font-bold leading-tight">{contadores.hoje}</p>
+            {contadores.proximaHoje ? (
               <p className="text-[11px] text-primary font-medium truncate">
                 Próxima às {contadores.proximaHoje}
               </p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground truncate">para hoje</p>
             )}
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-4 flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
-            <Clock className="h-5 w-5" />
+        <div className="rounded-xl border bg-card p-3 sm:p-4 flex items-center gap-3">
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+            <Clock className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Agendadas</p>
-            <p className="text-2xl font-bold leading-tight">{contadores.agendadas}</p>
-            <p className="text-[11px] text-muted-foreground">pendentes na semana</p>
-          </div>
-        </div>
-
-        <div className="rounded-xl border bg-card p-4 flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
-            <CalendarCheck2 className="h-5 w-5" />
-          </div>
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Realizadas</p>
-            <p className="text-2xl font-bold leading-tight text-emerald-500">{contadores.realizadas}</p>
-            <p className="text-[11px] text-muted-foreground">concluídas na semana</p>
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs text-muted-foreground font-medium truncate">Agendadas</p>
+            <p className="text-xl sm:text-2xl font-bold leading-tight">{contadores.agendadas}</p>
+            <p className="text-[11px] text-muted-foreground truncate">pendentes</p>
           </div>
         </div>
 
-        <div className="rounded-xl border bg-card p-4 flex items-center gap-3.5">
-          <div className="h-10 w-10 rounded-xl bg-muted text-foreground/80 flex items-center justify-center shrink-0">
-            <MapPin className="h-5 w-5" />
+        <div className="rounded-xl border bg-card p-3 sm:p-4 flex items-center gap-3">
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center shrink-0">
+            <CalendarCheck2 className="h-4 w-4 sm:h-5 sm:w-5" />
           </div>
-          <div>
-            <p className="text-xs text-muted-foreground font-medium">Total da Semana</p>
-            <p className="text-2xl font-bold leading-tight">{contadores.total}</p>
-            <p className="text-[11px] text-muted-foreground">
-              {contadores.canceladas > 0 ? `${contadores.canceladas} cancelada(s)` : "todos os status"}
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs text-muted-foreground font-medium truncate">Realizadas</p>
+            <p className="text-xl sm:text-2xl font-bold leading-tight text-emerald-500">{contadores.realizadas}</p>
+            <p className="text-[11px] text-muted-foreground truncate">concluídas</p>
+          </div>
+        </div>
+
+        <div className="rounded-xl border bg-card p-3 sm:p-4 flex items-center gap-3">
+          <div className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-muted text-foreground/80 flex items-center justify-center shrink-0">
+            <MapPin className="h-4 w-4 sm:h-5 sm:w-5" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[11px] sm:text-xs text-muted-foreground font-medium truncate">Na Semana</p>
+            <p className="text-xl sm:text-2xl font-bold leading-tight">{contadores.total}</p>
+            <p className="text-[11px] text-muted-foreground truncate">
+              {contadores.canceladas > 0 ? `${contadores.canceladas} cancelada(s)` : "agendamentos"}
             </p>
           </div>
         </div>
       </div>
 
       {/* Barra de controles */}
-      <div className="rounded-xl border bg-card p-3 space-y-3">
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 cursor-pointer"
-              onClick={() => {
-                setSemanaInicio((prev) => somarDiasData(prev, -7))
-                setDiaSelecionado(null)
-              }}
-              title="Semana anterior"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
+      <div className="rounded-xl border bg-card p-3 space-y-2.5">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 shrink-0 cursor-pointer"
+                onClick={() => {
+                  setSemanaInicio((prev) => somarDiasData(prev, -7))
+                  setDiaSelecionado(null)
+                }}
+                title="Semana anterior"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </Button>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setMesCalendario(new Date(semanaInicio.getFullYear(), semanaInicio.getMonth(), 1))
-                setModalSemanaAberto(true)
-              }}
-              className="h-9 gap-2 font-semibold cursor-pointer"
-              title="Clique para escolher uma semana no calendário"
-            >
-              <CalendarDays className="h-4 w-4 text-primary" />
-              <span>
-                {formatarDiaCurto(diasDaSemana[0])} – {formatarDiaCurto(diasDaSemana[6])}/{diasDaSemana[6].getFullYear()}
-              </span>
-            </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setMesCalendario(new Date(semanaInicio.getFullYear(), semanaInicio.getMonth(), 1))
+                  setModalSemanaAberto(true)
+                }}
+                className="h-9 gap-1.5 px-2.5 sm:px-3 text-xs sm:text-sm font-semibold cursor-pointer min-w-0"
+                title="Clique para escolher uma semana no calendário"
+              >
+                <CalendarDays className="h-4 w-4 text-primary shrink-0" />
+                <span className="truncate">
+                  {formatarDiaCurto(diasDaSemana[0])} – {formatarDiaCurto(diasDaSemana[6])}/{diasDaSemana[6].getFullYear()}
+                </span>
+              </Button>
 
-            <Button
-              variant="outline"
-              size="icon"
-              className="h-9 w-9 cursor-pointer"
-              onClick={() => {
-                setSemanaInicio((prev) => somarDiasData(prev, 7))
-                setDiaSelecionado(null)
-              }}
-              title="Próxima semana"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="h-9 w-9 shrink-0 cursor-pointer"
+                onClick={() => {
+                  setSemanaInicio((prev) => somarDiasData(prev, 7))
+                  setDiaSelecionado(null)
+                }}
+                title="Próxima semana"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </Button>
+            </div>
 
             <Button
               variant="ghost"
@@ -744,65 +748,67 @@ export default function VisitasTecnicasPage() {
                 setSemanaInicio(inicioDaSemana(new Date()))
                 setDiaSelecionado(null)
               }}
-              className="h-9 text-xs font-medium cursor-pointer"
+              className="h-9 px-2.5 text-xs font-medium shrink-0 cursor-pointer"
             >
               Hoje
             </Button>
           </div>
 
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
-            <Input
-              value={busca}
-              onChange={(e) => setBusca(e.target.value)}
-              placeholder="Buscar por cliente, endereço ou responsável..."
-              className="pl-9 h-9"
-            />
-          </div>
+          <div className="flex items-center gap-2 flex-1">
+            <div className="relative flex-1 min-w-0">
+              <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+              <Input
+                value={busca}
+                onChange={(e) => setBusca(e.target.value)}
+                placeholder="Buscar cliente, endereço..."
+                className="pl-9 h-9 text-sm"
+              />
+            </div>
 
-          <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1 self-start lg:self-auto">
-            <button
-              type="button"
-              onClick={() => setModoVisao("semana")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
-                modoVisao === "semana"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <LayoutGrid className="h-3.5 w-3.5" />
-              Semana
-            </button>
-            <button
-              type="button"
-              onClick={() => setModoVisao("roteiro")}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
-                modoVisao === "roteiro"
-                  ? "bg-background text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              )}
-            >
-              <ListOrdered className="h-3.5 w-3.5" />
-              Roteiro
-            </button>
+            <div className="flex items-center gap-1 rounded-lg border bg-muted/40 p-1 shrink-0">
+              <button
+                type="button"
+                onClick={() => setModoVisao("semana")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  modoVisao === "semana"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Semana</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setModoVisao("roteiro")}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors cursor-pointer",
+                  modoVisao === "roteiro"
+                    ? "bg-background text-foreground shadow-xs"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                <ListOrdered className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Roteiro</span>
+              </button>
+            </div>
           </div>
         </div>
 
-        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2.5 pt-2 border-t border-border/60">
-          <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-2 pt-2 border-t border-border/60">
+          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 xl:pb-0 sm:flex-wrap">
             <button
               type="button"
               onClick={() => setDiaSelecionado(null)}
               className={cn(
-                "rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer border",
+                "shrink-0 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer border",
                 diaSelecionado === null
                   ? "bg-primary text-primary-foreground border-primary"
                   : "bg-background/60 text-muted-foreground border-border/60 hover:text-foreground"
               )}
             >
-              Todos os dias
+              Todos
             </button>
             {diasDaSemana.map((dia) => {
               const iso = paraIsoLocal(dia)
@@ -815,7 +821,7 @@ export default function VisitasTecnicasPage() {
                   type="button"
                   onClick={() => setDiaSelecionado(ativo ? null : iso)}
                   className={cn(
-                    "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer border",
+                    "shrink-0 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium transition-colors cursor-pointer border",
                     ativo
                       ? "bg-primary text-primary-foreground border-primary font-semibold"
                       : ehHoje
@@ -842,7 +848,7 @@ export default function VisitasTecnicasPage() {
             })}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1">
+          <div className="flex items-center gap-1 overflow-x-auto pb-0.5 xl:pb-0 sm:flex-wrap">
             {(
               [
                 { id: "todas", label: `Todas (${contadores.total})` },
@@ -856,7 +862,7 @@ export default function VisitasTecnicasPage() {
                 variant={filtroStatus === f.id ? "secondary" : "ghost"}
                 size="sm"
                 onClick={() => setFiltroStatus(f.id)}
-                className="h-7 text-xs cursor-pointer"
+                className="h-7 shrink-0 text-xs cursor-pointer"
               >
                 {f.label}
               </Button>
@@ -990,7 +996,7 @@ export default function VisitasTecnicasPage() {
 
       {/* Modal de criação / edição */}
       <Dialog open={modalAberto} onOpenChange={setModalAberto}>
-        <DialogContent className="sm:max-w-lg">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>{editandoId ? "Editar Visita Técnica" : "Marcar Visita Técnica"}</DialogTitle>
             <DialogDescription>
@@ -1092,7 +1098,7 @@ export default function VisitasTecnicasPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>Data *</Label>
                 <Button
@@ -1105,9 +1111,9 @@ export default function VisitasTecnicasPage() {
                   }}
                   className="w-full justify-between font-normal cursor-pointer"
                 >
-                  <span className="flex items-center gap-2 truncate">
+                  <span className="flex items-center gap-2 min-w-0">
                     <CalendarDays className="h-4 w-4 text-primary shrink-0" />
-                    <span>
+                    <span className="truncate">
                       {(() => {
                         const dt = parseIsoLocal(form.data)
                         if (!dt) return formatarDataBr(form.data)
@@ -1345,7 +1351,7 @@ export default function VisitasTecnicasPage() {
               />
             </div>
 
-            <DialogFooter>
+            <DialogFooter className="grid grid-cols-2 gap-2 sm:flex sm:justify-end">
               <Button
                 type="button"
                 variant="outline"
@@ -1355,7 +1361,7 @@ export default function VisitasTecnicasPage() {
                 Cancelar
               </Button>
               <Button type="submit" disabled={salvando} className="cursor-pointer">
-                {salvando ? "Salvando..." : editandoId ? "Salvar alterações" : "Marcar Visita"}
+                {salvando ? "Salvando..." : editandoId ? "Salvar" : "Marcar Visita"}
               </Button>
             </DialogFooter>
           </form>
@@ -1364,7 +1370,7 @@ export default function VisitasTecnicasPage() {
 
       {/* Modal para escolher semana com calendário inline */}
       <Dialog open={modalSemanaAberto} onOpenChange={setModalSemanaAberto}>
-        <DialogContent className="sm:max-w-sm">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Escolher Semana</DialogTitle>
             <DialogDescription>
