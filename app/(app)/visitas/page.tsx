@@ -996,23 +996,23 @@ export default function VisitasTecnicasPage() {
 
       {/* Modal de criação / edição */}
       <Dialog open={modalAberto} onOpenChange={setModalAberto}>
-        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
-          <DialogHeader>
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-lg max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
+          <DialogHeader className="min-w-0 pr-6">
             <DialogTitle>{editandoId ? "Editar Visita Técnica" : "Marcar Visita Técnica"}</DialogTitle>
             <DialogDescription>
               Informe o cliente, o horário e o endereço de onde ir.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={salvarVisita} className="space-y-4">
-            <div className="space-y-1.5 relative">
+          <form onSubmit={salvarVisita} className="space-y-4 min-w-0">
+            <div className="space-y-1.5 relative min-w-0">
               <Label>Cliente cadastrado (opcional)</Label>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 min-w-0">
                 <Button
                   type="button"
                   variant="outline"
                   onClick={() => setListaClientesAberta((prev) => !prev)}
-                  className="w-full justify-between font-normal cursor-pointer"
+                  className="w-full min-w-0 justify-between font-normal cursor-pointer"
                 >
                   <span className="truncate">
                     {form.clienteId
@@ -1370,7 +1370,7 @@ export default function VisitasTecnicasPage() {
 
       {/* Modal para escolher semana com calendário inline */}
       <Dialog open={modalSemanaAberto} onOpenChange={setModalSemanaAberto}>
-        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm max-h-[90dvh] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] sm:max-w-sm max-h-[90dvh] overflow-y-auto overflow-x-hidden p-4 sm:p-6">
           <DialogHeader>
             <DialogTitle>Escolher Semana</DialogTitle>
             <DialogDescription>
