@@ -2,17 +2,28 @@
 
 import { Suspense, useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "next/navigation"
+import { toast } from "sonner"
 import { useData } from "@/context/data-context"
 import { usePapelAtivo } from "@/context/papel-ativo-context"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import { OrcamentoDetalheDialog } from "@/components/orcamentos/orcamento-detalhe-dialog"
 import { formatarDataHora } from "@/lib/format"
 import { resumirPedidoLoja, somenteDigitos } from "@/lib/loja-orcamento"
 import { PAPEIS_ORCAMENTOS_LOJA, contarOrcamentosLojaAbertos } from "@/lib/orcamentos-loja"
-import type { StatusOrcamento } from "@/lib/types"
-import { ExternalLink, MapPin, MessageCircle, Search, ShoppingBag } from "lucide-react"
+import type { Orcamento, StatusOrcamento } from "@/lib/types"
+import { CheckCircle2, ExternalLink, MapPin, MessageCircle, Search, ShoppingBag, Trash2 } from "lucide-react"
 
 const statusLabel: Record<StatusOrcamento, string> = {
   aberto: "Aberto",
@@ -44,7 +55,7 @@ export default function OrcamentosLojaPage() {
 }
 
 function OrcamentosLoja() {
-  const { orcamentos, clientes } = useData()
+  const { orcamentos, clientes, updateOrcamento, removeOrcamento } = useData()
   const { papel } = usePapelAtivo()
   const searchParams = useSearchParams()
   const abrir = searchParams.get("abrir")
@@ -52,6 +63,37 @@ function OrcamentosLoja() {
   const [filtro, setFiltro] = useState<FiltroStatus>("abertos")
   const [busca, setBusca] = useState("")
   const [detalheId, setDetalheId] = useState<string | null>(null)
+  const [paraFechar, setParaFechar] = useState<Orcamento | null>(null)
+  const [paraExcluir, setParaExcluir] = useState<Orcamento | null>(null)
+
+  const confirmarFechar = () => {
+    if (!paraFechar) return
+    const ok = updateOrcamento(
+      paraFechar.id,
+      {
+        clienteId: paraFechar.clienteId,
+        item: paraFechar.item,
+        ajusteManual: paraFechar.ajusteManual,
+        validadeDias: paraFechar.validadeDias ?? 15,
+        anexoNome: paraFechar.anexoNome,
+        anexoUrl: paraFechar.anexoUrl,
+      },
+      { fechar: true }
+    )
+    if (ok) {
+      toast.success(`Orçamento #${paraFechar.numero} fechado!`)
+    } else {
+      toast.error("Não foi possível fechar este orçamento.")
+    }
+    setParaFechar(null)
+  }
+
+  const confirmarExcluir = () => {
+    if (!paraExcluir) return
+    removeOrcamento(paraExcluir.id)
+    toast.success(`Orçamento #${paraExcluir.numero} excluído.`)
+    setParaExcluir(null)
+  }
 
   // Vindo do link do WhatsApp (?abrir=orc-...): abre o orçamento assim que ele carregar.
   useEffect(() => {
@@ -238,7 +280,7 @@ function OrcamentosLoja() {
                     </p>
                   )}
                 </div>
-                <div className="flex shrink-0 gap-2" onClick={(e) => e.stopPropagation()}>
+                <div className="flex flex-wrap shrink-0 gap-2" onClick={(e) => e.stopPropagation()}>
                   {wa && (
                     <Button
                       size="sm"
@@ -250,9 +292,29 @@ function OrcamentosLoja() {
                       WhatsApp
                     </Button>
                   )}
-                  <Button size="sm" className="h-8 gap-1 text-xs" onClick={() => setDetalheId(orcamento.id)}>
+                  <Button size="sm" className="h-8 gap-1 text-xs cursor-pointer" onClick={() => setDetalheId(orcamento.id)}>
                     <ExternalLink className="h-3.5 w-3.5" />
                     Abrir orçamento
+                  </Button>
+                  {orcamento.status === "aberto" && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      className="h-8 gap-1 text-xs cursor-pointer"
+                      onClick={() => setParaFechar(orcamento)}
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                      Fechar
+                    </Button>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-8 gap-1 text-xs text-rose-500 hover:text-rose-500 hover:bg-rose-500/10 border-rose-500/30 cursor-pointer"
+                    onClick={() => setParaExcluir(orcamento)}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Excluir
                   </Button>
                 </div>
               </div>
@@ -262,6 +324,41 @@ function OrcamentosLoja() {
       )}
 
       <OrcamentoDetalheDialog orcamentoId={detalheId} onOpenChange={(open) => !open && setDetalheId(null)} />
+
+      <AlertDialog open={Boolean(paraFechar)} onOpenChange={(open) => !open && setParaFechar(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Fechar orçamento #{paraFechar?.numero}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Isso marca o orçamento como fechado, registra a venda no financeiro/estoque (quando aplicável) e tira da fila de abertos.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Voltar</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmarFechar}>Fechar orçamento</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={Boolean(paraExcluir)} onOpenChange={(open) => !open && setParaExcluir(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Excluir orçamento #{paraExcluir?.numero}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              O orçamento será removido da lista e registrado no histórico de exclusões.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmarExcluir}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Excluir
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
