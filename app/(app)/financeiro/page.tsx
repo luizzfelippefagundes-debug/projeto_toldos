@@ -2,33 +2,20 @@
 
 import { useEffect, useMemo, useState } from "react"
 import { useData } from "@/context/data-context"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { Combobox } from "@/components/ui/combobox"
 import { LancamentoFormDialog } from "@/components/financeiro/lancamento-form-dialog"
 import { LeitorBoletoDialog } from "@/components/financeiro/leitor-boleto-dialog"
 import { LancamentoDetalheDialog } from "@/components/financeiro/lancamento-detalhe-dialog"
+import { ListaLancamentos } from "@/components/financeiro/lista-lancamentos"
 import { SimuladorTaxasCard } from "@/components/financeiro/simulador-taxas-card"
-import { formatarData, formatarMoeda } from "@/lib/format"
-import { agruparPagasDaSerie } from "@/lib/series"
-import {
-  estaLancamentoVencido,
-  resumirFinanceiro,
-} from "@/lib/financeiro"
+import { formatarMoeda } from "@/lib/format"
+import { resumirFinanceiro } from "@/lib/financeiro"
 import type { LancamentoFinanceiro, TipoLancamento } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import {
-  ChevronRight,
   FileCheck,
   Plus,
   Search,
@@ -36,24 +23,13 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   AlertTriangle,
-  CheckCircle2,
   Calendar,
-  User,
-  Tag,
   CreditCard,
   Calculator,
   ChevronDown,
   ChevronUp,
   X,
 } from "lucide-react"
-
-const rotuloFormaPagamento: Record<string, string> = {
-  boleto: "Boleto",
-  pix: "Pix",
-  dinheiro: "Dinheiro",
-  cartao: "Cartão",
-  transferencia: "Transferência",
-}
 
 export default function FinanceiroPage() {
   const { lancamentos, clientes, orcamentos } = useData()
@@ -64,12 +40,7 @@ export default function FinanceiroPage() {
   const [soComOs, setSoComOs] = useState(true)
   const [selecionado, setSelecionado] = useState<LancamentoFinanceiro | null>(null)
   const [incluirPessoais, setIncluirPessoais] = useState(false)
-  const [seriesAbertas, setSeriesAbertas] = useState<Set<string>>(new Set())
   const [expandirMetricas, setExpandirMetricas] = useState(false)
-
-  function abrirSerie(chave: string) {
-    setSeriesAbertas((atual) => new Set(atual).add(chave))
-  }
 
   const [hoje, setHoje] = useState<Date | null>(null)
   useEffect(() => {
@@ -130,15 +101,6 @@ export default function FinanceiroPage() {
       .sort((a, b) => new Date(a.vencimento).getTime() - new Date(b.vencimento).getTime())
   }, [lancamentos, filtroTipo, filtroCliente, busca, clientes, soComOs, orcamentos])
 
-  const itensLista = useMemo(
-    () => agruparPagasDaSerie(ordenados, lancamentos, seriesAbertas),
-    [ordenados, lancamentos, seriesAbertas]
-  )
-
-  function nomeCliente(id?: string) {
-    if (!id) return "—"
-    return clientes.find((c) => c.id === id)?.nome ?? "—"
-  }
 
   return (
     <div className="flex flex-col gap-5 sm:gap-6">
@@ -536,308 +498,14 @@ export default function FinanceiroPage() {
         </div>
       </div>
 
-      {seriesAbertas.size > 0 && (
-        <button
-          onClick={() => setSeriesAbertas(new Set())}
-          className="w-fit text-xs font-semibold text-primary underline underline-offset-4 hover:opacity-80"
-        >
-          Recolher parcelas pagas
-        </button>
-      )}
+      <ListaLancamentos
+        lancamentos={ordenados}
+        clientes={clientes}
+        hoje={hoje}
+        buscaAtiva={busca.trim().length > 0}
+        onSelecionar={setSelecionado}
+      />
 
-      {/* FEED MOBILE (Cards individuais - block md:hidden) */}
-      <div className="block md:hidden">
-        {itensLista.length === 0 ? (
-          <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-border/80 p-8 text-center bg-card/50">
-            <Wallet className="h-10 w-10 text-muted-foreground/50 mb-2" />
-            <p className="font-semibold text-foreground">Nenhum lançamento encontrado</p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-xs">
-              Tente redefinir os filtros de busca ou alterar a categoria selecionada.
-            </p>
-          </div>
-        ) : (
-          <div className="flex flex-col gap-2.5">
-            {itensLista.map((item) => {
-              if (item.tipo === "pagas") {
-                return (
-                  <button
-                    key={`pagas-${item.chave}`}
-                    onClick={() => abrirSerie(item.chave)}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-dashed border-border/80 bg-muted/30 p-3.5 text-left text-sm transition-all hover:bg-muted/50 active:scale-[0.99]"
-                  >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <ChevronRight className="h-4 w-4 text-muted-foreground shrink-0" />
-                      <span className="min-w-0">
-                        <span className="font-bold text-foreground block truncate">{item.nome}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {item.itens.length} parcelas pagas — toque pra ver
-                        </span>
-                      </span>
-                    </span>
-                    <span className="font-bold text-muted-foreground shrink-0">
-                      {formatarMoeda(item.total)}
-                    </span>
-                  </button>
-                )
-              }
-
-              const lancamento = item.lancamento
-              const vencido = hoje ? estaLancamentoVencido(lancamento, hoje) : false
-              const isReceita = lancamento.tipo === "receita"
-
-              return (
-                <button
-                  key={lancamento.id}
-                  onClick={() => setSelecionado(lancamento)}
-                  className="flex flex-col rounded-2xl border border-border/80 bg-card p-3.5 text-left transition-all hover:border-primary/40 active:scale-[0.99] shadow-2xs"
-                >
-                  {/* Linha superior: Tipo, Descrição e Status */}
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-start gap-2 min-w-0 flex-1">
-                      <div
-                        className={cn(
-                          "mt-0.5 rounded-lg p-1.5 shrink-0",
-                          isReceita
-                            ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                            : "bg-red-500/10 text-red-600 dark:text-red-400"
-                        )}
-                      >
-                        {isReceita ? (
-                          <ArrowDownLeft className="h-3.5 w-3.5" />
-                        ) : (
-                          <ArrowUpRight className="h-3.5 w-3.5" />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5 flex-wrap">
-                          <h3 className="font-bold text-sm text-foreground leading-snug break-words">
-                            {lancamento.descricao}
-                          </h3>
-                          {lancamento.pessoal && (
-                            <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
-                              Pessoal
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="text-xs text-muted-foreground block mt-0.5">
-                          {lancamento.categoria}
-                        </span>
-                      </div>
-                    </div>
-
-                    <Badge
-                      variant={
-                        lancamento.status === "pago"
-                          ? "secondary"
-                          : vencido
-                            ? "destructive"
-                            : "default"
-                      }
-                      className={cn(
-                        "shrink-0 text-[10px] font-semibold",
-                        lancamento.status === "pago" &&
-                          "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/20"
-                      )}
-                    >
-                      {lancamento.status === "pago"
-                        ? "Pago"
-                        : vencido
-                          ? "Vencido"
-                          : "Pendente"}
-                    </Badge>
-                  </div>
-
-                  {/* Informações de Cliente, Forma de Pagamento e Vencimento */}
-                  <div className="mt-3 pt-2.5 border-t border-border/50 flex flex-col gap-1.5 text-xs text-muted-foreground">
-                    {lancamento.clienteId && (
-                      <div className="flex items-center gap-1.5 truncate">
-                        <User className="h-3.5 w-3.5 shrink-0 text-primary/70" />
-                        <span className="truncate">{nomeCliente(lancamento.clienteId)}</span>
-                      </div>
-                    )}
-
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <Calendar className="h-3.5 w-3.5 shrink-0 text-primary/70" />
-                        <span
-                          className={cn(
-                            vencido && lancamento.status !== "pago" && "font-bold text-destructive"
-                          )}
-                        >
-                          Vencimento: {formatarData(lancamento.vencimento)}
-                        </span>
-                      </div>
-
-                      {lancamento.formaPagamento && (
-                        <span className="text-[11px] font-medium text-muted-foreground bg-muted/60 px-2 py-0.5 rounded-md">
-                          {rotuloFormaPagamento[lancamento.formaPagamento] ?? lancamento.formaPagamento}
-                          {lancamento.numeroBoleto ? ` · Nº ${lancamento.numeroBoleto}` : ""}
-                        </span>
-                      )}
-                    </div>
-
-                    {lancamento.status === "pago" && (
-                      <span className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
-                        {lancamento.pagoEm
-                          ? `Pago em ${formatarData(lancamento.pagoEm)}`
-                          : "Pago"}
-                      </span>
-                    )}
-                  </div>
-
-                  {/* Valor em destaque no rodapé */}
-                  <div className="mt-2.5 pt-2 border-t border-border/50 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-muted-foreground">Valor:</span>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className={cn(
-                          "text-base font-black tracking-tight",
-                          isReceita
-                            ? "text-emerald-600 dark:text-emerald-400"
-                            : "text-red-600 dark:text-red-400"
-                        )}
-                      >
-                        {isReceita ? "+ " : "− "}
-                        {formatarMoeda(lancamento.valor)}
-                      </span>
-                      <ChevronRight className="h-4 w-4 text-muted-foreground/50" />
-                    </div>
-                  </div>
-                </button>
-              )
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* TABELA DESKTOP (hidden md:block) */}
-      <div className="hidden rounded-2xl border border-border/80 bg-card shadow-2xs md:block overflow-x-auto w-full max-w-full">
-        <Table className="w-full text-xs sm:text-sm">
-          <TableHeader className="bg-muted/40">
-            <TableRow>
-              <TableHead className="font-bold text-foreground min-w-[130px] max-w-[220px] pl-4">Descrição</TableHead>
-              <TableHead className="font-bold text-foreground min-w-[90px] max-w-[140px]">Cliente</TableHead>
-              <TableHead className="font-bold text-foreground whitespace-nowrap min-w-[85px]">Categoria</TableHead>
-              <TableHead className="font-bold text-foreground whitespace-nowrap min-w-[80px]">Forma</TableHead>
-              <TableHead className="font-bold text-foreground whitespace-nowrap min-w-[85px]">Vencimento</TableHead>
-              <TableHead className="font-bold text-foreground whitespace-nowrap text-right min-w-[95px]">Valor</TableHead>
-              <TableHead className="font-bold text-foreground whitespace-nowrap text-right min-w-[125px] pr-5">Status</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {itensLista.map((item) => {
-              if (item.tipo === "pagas") {
-                return (
-                  <TableRow
-                    key={`pagas-${item.chave}`}
-                    onClick={() => abrirSerie(item.chave)}
-                    className="cursor-pointer bg-muted/30 hover:bg-muted/50"
-                  >
-                    <TableCell colSpan={5} className="text-muted-foreground pl-4">
-                      <span className="flex items-center gap-2">
-                        <ChevronRight className="h-4 w-4 shrink-0" />
-                        <span className="font-medium text-foreground">{item.nome}</span>
-                        — {item.itens.length} parcelas pagas (clique pra ver uma por uma)
-                      </span>
-                    </TableCell>
-                    <TableCell className="text-muted-foreground font-semibold text-right whitespace-nowrap">
-                      {formatarMoeda(item.total)}
-                    </TableCell>
-                    <TableCell className="text-right whitespace-nowrap pr-5">
-                      <Badge variant="secondary">Pagas</Badge>
-                    </TableCell>
-                  </TableRow>
-                )
-              }
-              const lancamento = item.lancamento
-              const vencido = hoje ? estaLancamentoVencido(lancamento, hoje) : false
-              return (
-                <TableRow
-                  key={lancamento.id}
-                  onClick={() => setSelecionado(lancamento)}
-                  className="cursor-pointer hover:bg-muted/30 transition-colors"
-                >
-                  <TableCell className="font-medium min-w-[130px] max-w-[220px] pl-4">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="truncate block" title={lancamento.descricao}>
-                        {lancamento.descricao}
-                      </span>
-                      {lancamento.pessoal && (
-                        <Badge variant="outline" className="px-1.5 py-0 text-[10px] shrink-0">
-                          Pessoal
-                        </Badge>
-                      )}
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground min-w-[90px] max-w-[140px]">
-                    <span className="truncate block" title={nomeCliente(lancamento.clienteId)}>
-                      {nomeCliente(lancamento.clienteId)}
-                    </span>
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap min-w-[85px]">
-                    <span className="truncate block max-w-[130px]" title={lancamento.categoria}>
-                      {lancamento.categoria}
-                    </span>
-                  </TableCell>
-                  <TableCell className="text-muted-foreground whitespace-nowrap min-w-[80px]">
-                    <span className="block truncate">
-                      {lancamento.formaPagamento
-                        ? rotuloFormaPagamento[lancamento.formaPagamento]
-                        : "—"}
-                    </span>
-                    {lancamento.numeroBoleto && (
-                      <span
-                        className="block text-[11px] font-mono text-muted-foreground/80 truncate max-w-[130px]"
-                        title={`Boleto Nº ${lancamento.numeroBoleto}`}
-                      >
-                        Nº {lancamento.numeroBoleto}
-                      </span>
-                    )}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap min-w-[85px]">
-                    <span>{formatarData(lancamento.vencimento)}</span>
-                    {vencido && lancamento.status !== "pago" && (
-                      <Badge variant="destructive" className="mt-0.5 block w-fit text-[10px] px-1.5 py-0">
-                        Vencido
-                      </Badge>
-                    )}
-                  </TableCell>
-                  <TableCell
-                    className={cn(
-                      "whitespace-nowrap text-right font-bold min-w-[95px]",
-                      lancamento.tipo === "receita" ? "text-primary" : "text-destructive"
-                    )}
-                  >
-                    {lancamento.tipo === "receita" ? "+ " : "− "}
-                    {formatarMoeda(lancamento.valor)}
-                  </TableCell>
-                  <TableCell className="whitespace-nowrap text-right min-w-[125px] pr-5">
-                    <div className="flex flex-col items-end gap-0.5">
-                      <Badge variant={lancamento.status === "pago" ? "secondary" : "default"} className="text-[11px]">
-                        {lancamento.status === "pago" ? "Pago" : "Pendente"}
-                      </Badge>
-                      {lancamento.status === "pago" && (
-                        <span className="block text-[10px] text-muted-foreground whitespace-nowrap">
-                          {lancamento.pagoEm
-                            ? `Baixado em ${formatarData(lancamento.pagoEm)}`
-                            : "Baixa antiga sem data"}
-                        </span>
-                      )}
-                    </div>
-                  </TableCell>
-                </TableRow>
-              )
-            })}
-            {itensLista.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
-                  Nenhum lançamento encontrado.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
-      </div>
       </>
       )}
 

@@ -79,27 +79,48 @@ describe("séries no Financeiro", () => {
     vi.unstubAllGlobals()
   })
 
-  it("recolhe as parcelas pagas numa linha e abre ao clicar", async () => {
+  it("agrupa a lista por mês, destaca os vencidos e esconde os já pagos", async () => {
+    // Datas relativas a hoje: o teste não pode depender do calendário.
+    const agora = new Date()
+    const mesAtras = (n: number) =>
+      new Date(agora.getFullYear(), agora.getMonth() - n, 15, 12).toISOString()
+    const comVencimento = (
+      id: string,
+      vencimento: string,
+      pago: boolean
+    ): LancamentoFinanceiro => ({
+      ...parcela(1, 0, pago),
+      id,
+      descricao: id,
+      vencimento,
+      pagoEm: pago ? vencimento : undefined,
+    })
+
+    const dados = [
+      comVencimento("pago-antigo-1", mesAtras(3), true),
+      comVencimento("pago-antigo-2", mesAtras(2), true),
+      comVencimento("vencido-1", mesAtras(1), false),
+      comVencimento("deste-mes", new Date(agora.getFullYear(), agora.getMonth(), 28, 12).toISOString(), false),
+    ]
+    vi.stubGlobal("fetch", vi.fn(bancoFalso(dados)))
+
     render(
       <DataProvider>
         <Sonda />
         <FinanceiroPage />
       </DataProvider>
     )
-    await waitFor(() => expect(ctx!.lancamentos).toHaveLength(5))
+    await waitFor(() => expect(ctx!.lancamentos).toHaveLength(4))
 
-    // vira 1 linha de pagas + 2 pendentes (desktop e mobile renderizam, então usa getAll)
-    expect((await screen.findAllByText(/3 parcelas pagas/)).length).toBeGreaterThan(0)
-    expect(screen.queryAllByText("Baixado em", { exact: false })).toHaveLength(0)
+    // O que está vencido ganha bloco próprio, no topo.
+    expect((await screen.findAllByText(/1 vencido/)).length).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getAllByText(/3 parcelas pagas/)[0])
-    await waitFor(() => expect(screen.queryAllByText(/3 parcelas pagas/)).toHaveLength(0))
-    expect(screen.getAllByText("Recolher parcelas pagas").length).toBe(1)
-    // abertas: as 3 pagas aparecem uma a uma
-    expect(screen.getAllByText(/Baixado em/).length).toBe(3)
+    // Os pagos de meses passados não poluem a lista até alguém pedir.
+    expect(screen.queryAllByText(/Baixado em/)).toHaveLength(0)
+    expect(screen.getAllByText(/Meses anteriores/).length).toBeGreaterThan(0)
 
-    fireEvent.click(screen.getByText("Recolher parcelas pagas"))
-    await waitFor(() => expect(screen.getAllByText(/3 parcelas pagas/).length).toBeGreaterThan(0))
+    // O mês corrente já vem aberto.
+    expect(screen.getAllByText("deste-mes").length).toBeGreaterThan(0)
   })
 
   it("mostra o quadro da série com quanto já pagou e quanto falta", async () => {
