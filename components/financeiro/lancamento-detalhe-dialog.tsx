@@ -102,7 +102,6 @@ export function LancamentoDetalheDialog({
           updateLancamento(
             lancamento.id,
             {
-              ...lancamento,
               status: "pago",
               pagoEm: agora,
               formaPagamento: formaPagamentoRecebida as any,
@@ -110,7 +109,6 @@ export function LancamentoDetalheDialog({
             { suprimirReciboAutomatico: true }
           )
           updateLancamento(outroPendente.id, {
-            ...outroPendente,
             status: "pago",
             pagoEm: agora,
             formaPagamento: formaPagamentoRecebida as any,
@@ -120,11 +118,9 @@ export function LancamentoDetalheDialog({
           // Abate o excesso do restante
           const novoRestante = Math.round((outroPendente.valor - diff) * 100) / 100
           updateLancamento(outroPendente.id, {
-            ...outroPendente,
             valor: novoRestante,
           })
           updateLancamento(lancamento.id, {
-            ...lancamento,
             valor: v,
             status: "pago",
             pagoEm: agora,
@@ -139,11 +135,9 @@ export function LancamentoDetalheDialog({
         const falta = Math.abs(diff)
         const novoRestante = Math.round((outroPendente.valor + falta) * 100) / 100
         updateLancamento(outroPendente.id, {
-          ...outroPendente,
           valor: novoRestante,
         })
         updateLancamento(lancamento.id, {
-          ...lancamento,
           valor: v,
           status: "pago",
           pagoEm: agora,
@@ -155,7 +149,6 @@ export function LancamentoDetalheDialog({
       } else {
         // Pagou o valor exato
         updateLancamento(lancamento.id, {
-          ...lancamento,
           status: "pago",
           pagoEm: agora,
           formaPagamento: formaPagamentoRecebida as any,
@@ -179,7 +172,6 @@ export function LancamentoDetalheDialog({
           formaPagamento: lancamento.formaPagamento,
         })
         updateLancamento(lancamento.id, {
-          ...lancamento,
           valor: v,
           status: "pago",
           pagoEm: agora,
@@ -190,7 +182,6 @@ export function LancamentoDetalheDialog({
         )
       } else {
         updateLancamento(lancamento.id, {
-          ...lancamento,
           valor: v,
           status: "pago",
           pagoEm: agora,
@@ -262,7 +253,7 @@ export function LancamentoDetalheDialog({
     const novoValor = !lancamento.pessoal
     const alvos = todos ? mesmaCategoria : [lancamento]
     alvos.forEach((l) => {
-      updateLancamento(l.id, { ...l, pessoal: novoValor ? true : undefined })
+      updateLancamento(l.id, { pessoal: novoValor ? true : undefined })
     })
     toast.success(
       novoValor
@@ -285,7 +276,6 @@ export function LancamentoDetalheDialog({
     }
     serie.pendentes.slice(0, n).forEach((l) => {
       updateLancamento(l.id, {
-        ...l,
         status: "pago",
         pagoEm: new Date(new Date(l.vencimento).getTime()).toISOString(),
       })

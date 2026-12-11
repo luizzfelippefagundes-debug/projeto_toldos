@@ -288,8 +288,6 @@ function LancamentoFormFields({
       categoria: categoria.trim(),
       valor: Number(valor),
       vencimento: new Date(`${vencimento}T00:00:00`).toISOString(),
-      status: lancamento?.status ?? ("pendente" as const),
-      pagoEm: lancamento?.pagoEm,
       origem: lancamento?.origem ?? ("manual" as const),
       origemId: lancamento?.origemId ?? null,
       clienteId: clienteId !== "nenhum" ? clienteId : undefined,
@@ -310,16 +308,19 @@ function LancamentoFormFields({
         toast.error("Esse valor é igual ou maior que o que falta do orçamento. Para quitar, use \"Receber outro valor\".")
         return
       }
+      // Editar não mexe em status nem em pagamento: esta tela não tem como
+      // saber se a baixa aconteceu depois que ela abriu.
       updateLancamento(lancamento.id, dados)
       const irma = ajuste && lancamentos.find((l) => l.id === ajuste.id)
       if (ajuste && irma) {
-        updateLancamento(irma.id, { ...irma, valor: ajuste.valor })
+        updateLancamento(irma.id, { valor: ajuste.valor })
         toast.info(`A outra parcela do orçamento passou para ${formatarMoeda(ajuste.valor)}.`)
       }
     } else if (repetir) {
       datasRepeticao.forEach((data, i) =>
         addLancamento({
           ...dados,
+          status: "pendente" as const,
           descricao: nomeDaParcela(dados.descricao, i, datasRepeticao.length),
           vencimento: new Date(`${data}T00:00:00`).toISOString(),
           ...(i < quantidadeJaPagas
@@ -328,7 +329,7 @@ function LancamentoFormFields({
         })
       )
     } else {
-      addLancamento(dados)
+      addLancamento({ ...dados, status: "pendente" as const })
     }
     onFechar()
   }

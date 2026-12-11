@@ -132,9 +132,12 @@ export interface DataContextValue {
   addLancamento: (
     dados: Omit<LancamentoFinanceiro, "id" | "criadoEm">
   ) => LancamentoFinanceiro
+  // Parcial de propósito: quem edita um campo manda só aquele campo. Mandar o
+  // lançamento inteiro a partir do que estava na tela já desfez baixas de
+  // pagamento que tinham acontecido depois de o diálogo abrir.
   updateLancamento: (
     id: string,
-    dados: Omit<LancamentoFinanceiro, "id" | "criadoEm">,
+    dados: Partial<Omit<LancamentoFinanceiro, "id" | "criadoEm">>,
     opcoes?: { suprimirReciboAutomatico?: boolean }
   ) => void
   removeLancamento: (id: string) => void
@@ -161,18 +164,31 @@ function apiPost(url: string, body: unknown) {
   )
 }
 
-function apiPut(url: string, body: unknown, aoResponder?: (json: any) => void) {
+function apiPut(
+  url: string,
+  body: unknown,
+  aoResponder?: (json: any) => void,
+  aoFalhar?: (motivo: string) => void
+) {
   return fetch(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   })
     .then(async (r) => {
-      if (aoResponder && r.ok) aoResponder(await r.json().catch(() => null))
+      if (!r.ok) {
+        // Erro do servidor também é falha: antes só a queda de rede entrava no
+        // catch, e um 500 passava como se tivesse salvado.
+        if (aoFalhar) aoFalhar(`o servidor respondeu ${r.status}`)
+        else toast.error("Erro ao salvar no banco. Recarregue se o problema persistir.")
+        return
+      }
+      if (aoResponder) aoResponder(await r.json().catch(() => null))
     })
-    .catch(() =>
-      toast.error("Erro ao salvar no banco. Recarregue se o problema persistir.")
-    )
+    .catch(() => {
+      if (aoFalhar) aoFalhar("não foi possível falar com o servidor")
+      else toast.error("Erro ao salvar no banco. Recarregue se o problema persistir.")
+    })
 }
 
 // Parcelas do mesmo orçamento são gravadas em ordem: o recibo automático soma
@@ -990,14 +1006,44 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const aoResponderPutLancamento = (id: string) => {
     const avisar = avisarReciboAutomatico(id)
     return (json: any) => {
-      if (json?.reciboEnviadoEm) {
+      // O servidor devolve o que REALMENTE ficou gravado. Quando ele preserva
+      // uma baixa que este PUT tentaria desfazer, a tela se corrige sozinha em
+      // vez de continuar mostrando "pendente" até o próximo recarregamento.
+      if (json?.status || json?.reciboEnviadoEm) {
         setLancamentos((atual) =>
           atual.map((l) =>
-            l.id === id ? { ...l, reciboEnviadoEm: String(json.reciboEnviadoEm) } : l
+            l.id === id
+              ? {
+                  ...l,
+                  ...(json.status ? { status: json.status } : {}),
+                  ...(json.status ? { pagoEm: json.pagoEm ?? undefined } : {}),
+                  ...(json.reciboEnviadoEm
+                    ? { reciboEnviadoEm: String(json.reciboEnviadoEm) }
+                    : {}),
+                }
+              : l
           )
         )
       }
       avisar(json)
+    }
+  }
+
+  // Uma baixa que não gravou não pode continuar na tela como "pago": era assim
+  // que a pessoa saía achando que tinha recebido, e no dia seguinte o
+  // lançamento aparecia pendente de novo. Busca o estado real e avisa.
+  const aoFalharPutLancamento = (id: string) => async (motivo: string) => {
+    toast.error(`A alteração NÃO foi salva (${motivo}). Confira o lançamento.`, {
+      duration: 20000,
+    })
+    try {
+      const res = await fetch("/api/lancamentos")
+      if (!res.ok) return
+      const todos = (await res.json()) as LancamentoFinanceiro[]
+      const real = todos.find((l) => l.id === id)
+      if (real) setLancamentos((atual) => atual.map((l) => (l.id === id ? real : l)))
+    } catch {
+      // Sem rede não dá para conferir: o aviso acima já está na tela.
     }
   }
 
@@ -1010,7 +1056,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ? { ...atualizado, suprimirReciboAutomatico: true }
       : atualizado
     gravarEmOrdem(atualizado, () =>
-      apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id))
+      apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id), aoFalharPutLancamento(id))
     )
   }
 
@@ -1032,7 +1078,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       ...(pagoEm ? { pagoEm } : { pagoEm: undefined }),
     }
     setLancamentos((atual) => atual.map((l) => (l.id === id ? atualizado : l)))
-    apiPut(`/api/lancamentos/${id}`, atualizado, aoResponderPutLancamento(id))
+    // Este é o único caminho que pode tirar um lançamento de "pago": a pessoa
+    // clicou para desmarcar. Qualquer outro PUT que chegue com "pendente" é
+    // snapshot velho, e o servidor o ignora.
+    const payload =
+      status !== "pago" ? { ...atualizado, reabrirPagamento: true } : atualizado
+    apiPut(`/api/lancamentos/${id}`, payload, aoResponderPutLancamento(id), aoFalharPutLancamento(id))
   }
 
   const addMensagemBot: DataContextValue["addMensagemBot"] = (dados) => {

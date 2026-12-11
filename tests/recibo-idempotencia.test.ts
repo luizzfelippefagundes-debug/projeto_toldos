@@ -39,8 +39,19 @@ vi.mock("@/lib/db", () => ({
       if (q.includes("UPDATE lancamentos_financeiros AS l SET")) {
         const statusAnterior = estadoBanco.status
         const reciboAnterior = estadoBanco.recibo_enviado_em
-        estadoBanco.status = String(values[5])
-        return [{ status_anterior: statusAnterior, recibo_anterior: reciboAnterior }]
+        // Ordem dos parâmetros do CASE da query: 5 manterPagamento, 6 status.
+        const manterPagamento = values[5] === true
+        if (!(manterPagamento && statusAnterior === "pago")) {
+          estadoBanco.status = String(values[6])
+        }
+        return [
+          {
+            status_anterior: statusAnterior,
+            recibo_anterior: reciboAnterior,
+            status_atual: estadoBanco.status,
+            pago_em_atual: estadoBanco.pago_em,
+          },
+        ]
       }
       if (q.includes("SET recibo_enviado_em =") && q.includes("WHERE id =") && q.includes("recibo_enviado_em IS NULL")) {
         if (estadoBanco.recibo_enviado_em !== null) return []

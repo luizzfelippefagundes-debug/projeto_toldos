@@ -63,23 +63,41 @@ export async function POST(request: Request) {
             ? "Cartão de Débito"
             : "Pix"
 
-        // Atualiza orçamento para fechado e pago
-        await sql`
+        // Coluna forma_pagamento guarda o código, não o rótulo da mensagem.
+        const formaCodigo =
+          pagamento.metodoPagamento === "credit_card"
+            ? "cartao_credito"
+            : pagamento.metodoPagamento === "debit_card"
+              ? "cartao_debito"
+              : "pix"
+
+        // Atualiza orçamento para fechado e pago. O WHERE é a trava de
+        // idempotência: o Mercado Pago reenvia a mesma notificação várias
+        // vezes (e ainda manda merchant_order junto), e sem isto o cliente
+        // recebia a confirmação de pagamento de novo a cada reenvio.
+        const primeiraVez = await sql`
           UPDATE orcamentos SET
             status = 'fechado',
             pago_em = ${agora},
             mp_payment_id = ${paymentId},
             status_producao = CASE WHEN status_producao = 'aguardando' THEN 'arte' ELSE status_producao END
           WHERE id = ${o.id}
+            AND (mp_payment_id IS DISTINCT FROM ${paymentId} OR pago_em IS NULL)
+          RETURNING id
         `
 
-        // Atualiza lançamento financeiro correspondente se existir
+        if (primeiraVez.length === 0) {
+          return NextResponse.json({ ok: true, jaProcessado: paymentId })
+        }
+
+        // Baixa as parcelas ainda em aberto. As já pagas ficam como estão:
+        // reescrevê-las apagaria a data real da baixa feita no financeiro.
         await sql`
           UPDATE lancamentos_financeiros SET
             status = 'pago',
             pago_em = ${agora},
-            forma = ${formaTexto}
-          WHERE origem = 'orcamento' AND origem_id = ${o.id}
+            forma_pagamento = ${formaCodigo}
+          WHERE origem = 'orcamento' AND origem_id = ${o.id} AND status <> 'pago'
         `
 
         const valorFormatado = formatarMoeda(pagamento.valor ?? Number(o.total_fechado ?? 0))
