@@ -72,3 +72,54 @@ export async function PATCH(
     return NextResponse.json({ error: "Erro ao atualizar assinatura" }, { status: 500 })
   }
 }
+
+export async function DELETE(
+  _req: Request,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params
+    await garantirColunasRh()
+    const sql = getSql()
+
+    const recibos = await sql`
+      SELECT id, numero_recibo FROM recibos_comissao
+      WHERE id = ${id} OR numero_recibo = ${id}
+      LIMIT 1
+    `
+
+    if (recibos.length === 0) {
+      return NextResponse.json({ error: "Recibo não encontrado" }, { status: 404 })
+    }
+
+    const reciboId = String(recibos[0].id)
+
+    const estornadas = await sql`
+      UPDATE comissoes_producao
+      SET status = 'pendente',
+          pago_em = NULL,
+          recibo_id = NULL
+      WHERE recibo_id = ${reciboId}
+      RETURNING id
+    `
+
+    await sql`
+      DELETE FROM lancamentos_financeiros
+      WHERE origem_id = ${reciboId}
+    `
+
+    await sql`
+      DELETE FROM recibos_comissao
+      WHERE id = ${reciboId}
+    `
+
+    return NextResponse.json({
+      ok: true,
+      reciboId,
+      comissoesEstornadas: estornadas.length,
+    })
+  } catch (error) {
+    console.error("Erro ao apagar recibo:", error)
+    return NextResponse.json({ error: "Erro ao apagar recibo" }, { status: 500 })
+  }
+}

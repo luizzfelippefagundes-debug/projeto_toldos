@@ -10,6 +10,16 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import {
   Copy,
   Check,
   Phone,
@@ -258,6 +268,39 @@ export default function EquipePage() {
   const [carregandoRecibos, setCarregandoRecibos] = useState(false)
   const [buscaRecibo, setBuscaRecibo] = useState("")
   const [filtroColabDashboard, setFiltroColabDashboard] = useState<string>("todos")
+  const [buscaPecasPorColab, setBuscaPecasPorColab] = useState<Record<string, string>>({})
+  const [reciboParaApagar, setReciboParaApagar] = useState<{
+    id: string
+    numero_recibo?: string
+    colaborador_nome?: string
+    valor_total?: number
+  } | null>(null)
+  const [apagandoRecibo, setApagandoRecibo] = useState(false)
+
+  const confirmarApagarRecibo = async () => {
+    if (!reciboParaApagar) return
+    setApagandoRecibo(true)
+    try {
+      const res = await fetch(`/api/comissoes/recibo/${reciboParaApagar.id}`, {
+        method: "DELETE",
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data?.error || "Erro ao apagar recibo")
+      }
+      toast.success(
+        data?.comissoesEstornadas > 0
+          ? `Recibo apagado e ${data.comissoesEstornadas} peça(s) voltaram para pendente.`
+          : "Recibo apagado com sucesso."
+      )
+      setReciboParaApagar(null)
+      await Promise.all([carregarDadosComissoes(), carregarTodosRecibos()])
+    } catch (err: any) {
+      toast.error(err?.message || "Erro ao apagar recibo.")
+    } finally {
+      setApagandoRecibo(false)
+    }
+  }
 
   const carregarTodosRecibos = useCallback(async () => {
     setCarregandoRecibos(true)
@@ -1591,23 +1634,42 @@ export default function EquipePage() {
                         )}
 
                         {colab.ultimoRecibo && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            nativeButton={false}
-                            render={
-                              <a
-                                href={`/equipe/recibo/${colab.ultimoRecibo.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                              />
-                            }
-                            className="gap-1.5 text-xs font-bold border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 shadow-xs"
-                            title="Ver ou imprimir o último recibo gerado para este colaborador"
-                          >
-                            <Printer className="h-3.5 w-3.5" />
-                            <span>🖨️ Último Recibo</span>
-                          </Button>
+                          <div className="flex items-center gap-1">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              nativeButton={false}
+                              render={
+                                <a
+                                  href={`/equipe/recibo/${colab.ultimoRecibo.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                />
+                              }
+                              className="gap-1.5 text-xs font-bold border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10 shadow-xs"
+                              title="Ver ou imprimir o último recibo gerado para este colaborador"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                              <span>🖨️ Último Recibo</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              type="button"
+                              onClick={() =>
+                                setReciboParaApagar({
+                                  id: colab.ultimoRecibo!.id,
+                                  numero_recibo: colab.ultimoRecibo!.numero_recibo,
+                                  colaborador_nome: colab.colaborador_nome,
+                                  valor_total: colab.ultimoRecibo!.valor_total,
+                                })
+                              }
+                              className="px-2 text-xs text-rose-500 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+                              title="Apagar último recibo"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
                         )}
 
                         {colab.total_pendente > 0 && (
@@ -1641,43 +1703,97 @@ export default function EquipePage() {
                     </div>
 
                     {/* Detalhamento das Peças Expandidas */}
-                    {isExpandido && (
-                      <div className="border-t border-border/80 bg-muted/40 p-4">
-                        <span className="text-xs font-black uppercase tracking-wider text-muted-foreground block mb-2">
-                          Peças pendentes deste fechamento:
-                        </span>
+                    {isExpandido && (() => {
+                      const termoPeca = (buscaPecasPorColab[colab.colaborador_nome] || "").trim().toLowerCase()
+                      const itensFiltrados = termoPeca
+                        ? itensPendentes.filter(
+                            (item) =>
+                              String(item.numero).toLowerCase().includes(termoPeca) ||
+                              (item.cliente_nome || "").toLowerCase().includes(termoPeca) ||
+                              (item.produto_nome || "").toLowerCase().includes(termoPeca)
+                          )
+                        : itensPendentes
 
-                        {itensPendentes.length === 0 ? (
-                          <p className="text-xs text-muted-foreground italic">Nenhuma peça pendente para pagamento.</p>
-                        ) : (
-                          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-                            {itensPendentes.map((item) => (
-                              <div
-                                key={item.id}
-                                className="rounded-xl border border-border/80 bg-card p-3 shadow-2xs flex items-center justify-between gap-2"
-                              >
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-1.5">
-                                    <span className="font-black text-xs text-foreground">
-                                      OS #{item.numero}
-                                    </span>
-                                    <span className="text-[10px] text-muted-foreground truncate">
-                                      {item.cliente_nome}
+                      return (
+                        <div className="border-t border-border/80 bg-muted/30 p-3 sm:p-4 space-y-3">
+                          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs font-black uppercase tracking-wider text-muted-foreground">
+                                Peças pendentes deste fechamento
+                              </span>
+                              <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                                {itensPendentes.length} {itensPendentes.length === 1 ? "peça" : "peças"}
+                              </span>
+                            </div>
+
+                            {itensPendentes.length > 4 && (
+                              <div className="relative w-full sm:w-64">
+                                <Search className="h-3.5 w-3.5 absolute left-2.5 top-2.5 text-muted-foreground" />
+                                <input
+                                  type="text"
+                                  value={buscaPecasPorColab[colab.colaborador_nome] || ""}
+                                  onChange={(e) =>
+                                    setBuscaPecasPorColab((prev) => ({
+                                      ...prev,
+                                      [colab.colaborador_nome]: e.target.value,
+                                    }))
+                                  }
+                                  placeholder="Filtrar por OS, cliente ou serviço..."
+                                  className="w-full rounded-lg border border-border bg-background pl-8 pr-3 py-1.5 text-xs outline-none focus:border-primary"
+                                />
+                              </div>
+                            )}
+                          </div>
+
+                          {itensFiltrados.length === 0 ? (
+                            <p className="text-xs text-muted-foreground italic py-2">
+                              {itensPendentes.length === 0
+                                ? "Nenhuma peça pendente para pagamento."
+                                : "Nenhuma peça encontrada com esse filtro."}
+                            </p>
+                          ) : (
+                            <div className="rounded-xl border border-border/80 bg-card overflow-hidden">
+                              <div className="max-h-72 overflow-y-auto divide-y divide-border/60">
+                                {itensFiltrados.map((item) => (
+                                  <div
+                                    key={item.id}
+                                    className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-muted/35 transition-colors"
+                                  >
+                                    <div className="min-w-0 flex flex-col sm:flex-row sm:items-center gap-0.5 sm:gap-2.5 flex-1">
+                                      <span className="shrink-0 inline-flex w-fit items-center rounded-md bg-muted px-2 py-0.5 font-black text-[11px] text-foreground">
+                                        OS #{item.numero}
+                                      </span>
+                                      <span className="font-semibold text-xs text-foreground truncate">
+                                        {item.cliente_nome}
+                                      </span>
+                                      <span className="text-[11px] text-muted-foreground truncate">
+                                        {item.produto_nome || "Produção"}
+                                      </span>
+                                    </div>
+                                    <span className="shrink-0 rounded-md bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 font-black text-xs px-2.5 py-1 tabular-nums">
+                                      + {formatarMoeda(Number(item.valor_comissao) || 0)}
                                     </span>
                                   </div>
-                                  <p className="text-[11px] font-bold text-muted-foreground truncate mt-0.5">
-                                    {item.produto_nome || "Produção"}
-                                  </p>
-                                </div>
-                                <span className="shrink-0 rounded-lg bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-black text-xs px-2 py-0.5">
-                                  + {formatarMoeda(Number(item.valor_comissao) || 0)}
+                                ))}
+                              </div>
+                              <div className="border-t border-border/80 bg-muted/40 px-3 py-2 flex items-center justify-between text-xs">
+                                <span className="text-muted-foreground font-medium">
+                                  Mostrando {itensFiltrados.length} de {itensPendentes.length} peças
+                                </span>
+                                <span className="font-black text-emerald-600 dark:text-emerald-400">
+                                  Total: {formatarMoeda(
+                                    itensFiltrados.reduce(
+                                      (acc, item) => acc + (Number(item.valor_comissao) || 0),
+                                      0
+                                    )
+                                  )}
                                 </span>
                               </div>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    )}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })()}
                   </div>
                 )
               })
@@ -2471,22 +2587,42 @@ export default function EquipePage() {
                       </span>
                     </div>
 
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      nativeButton={false}
-                      render={
-                        <a
-                          href={`/equipe/recibo/${recibo.id}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        />
-                      }
-                      className="gap-1.5 text-xs font-bold border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10"
-                    >
-                      <Printer className="h-3.5 w-3.5" />
-                      <span>🖨️ {ehCc ? "Abrir Contracheque" : "Abrir Recibo"}</span>
-                    </Button>
+                    <div className="flex items-center gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        nativeButton={false}
+                        render={
+                          <a
+                            href={`/equipe/recibo/${recibo.id}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          />
+                        }
+                        className="gap-1.5 text-xs font-bold border-purple-500/40 text-purple-700 dark:text-purple-300 hover:bg-purple-500/10"
+                      >
+                        <Printer className="h-3.5 w-3.5" />
+                        <span>🖨️ {ehCc ? "Abrir Contracheque" : "Abrir Recibo"}</span>
+                      </Button>
+
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        type="button"
+                        onClick={() =>
+                          setReciboParaApagar({
+                            id: recibo.id,
+                            numero_recibo: recibo.numero_recibo,
+                            colaborador_nome: recibo.colaborador_nome,
+                            valor_total: Number(recibo.valor_total) || 0,
+                          })
+                        }
+                        className="px-2 text-xs text-rose-500 border-rose-500/30 hover:bg-rose-500/10 hover:text-rose-500 cursor-pointer"
+                        title="Apagar recibo"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
                 )
@@ -4161,6 +4297,36 @@ export default function EquipePage() {
           }
         }
       `}</style>
+      <AlertDialog
+        open={Boolean(reciboParaApagar)}
+        onOpenChange={(open) => !open && !apagandoRecibo && setReciboParaApagar(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Apagar recibo {reciboParaApagar?.numero_recibo || ""}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Isso remove o recibo de{" "}
+              <strong className="text-foreground">
+                {reciboParaApagar?.colaborador_nome || "colaborador"}
+              </strong>
+              , apaga o lançamento espelhado no financeiro e devolve eventuais comissões vinculadas para{" "}
+              <strong className="text-foreground">pendente</strong>.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={apagandoRecibo}>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmarApagarRecibo}
+              disabled={apagandoRecibo}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {apagandoRecibo ? "Apagando..." : "Apagar recibo"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }
