@@ -2,6 +2,7 @@
 
 import { Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Combobox } from "@/components/ui/combobox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
@@ -70,26 +71,15 @@ export function ItemAdicionalCard({
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
           <Label>Material</Label>
-          <Select
+          <Combobox
+            options={materiais.map((m) => ({ value: m.id, label: m.nome }))}
             value={form.materialId}
             onValueChange={(v) => atualizar({ materialId: v ?? "" })}
-          >
-            {/* Nome longo de material não pode alargar a tela no celular. */}
-            <SelectTrigger className="w-full min-w-0">
-              <SelectValue placeholder="Selecione o material">
-                {(v: string) =>
-                  materiais.find((m) => m.id === v)?.nome ?? "Selecione o material"
-                }
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              {materiais.map((m) => (
-                <SelectItem key={m.id} value={m.id}>
-                  {m.nome}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            placeholder="Selecione o material"
+            searchPlaceholder="Buscar material..."
+            emptyText="Nenhum material encontrado."
+            className="w-full min-w-0"
+          />
         </div>
         <div className="flex min-w-0 flex-col gap-2">
           <Label>
