@@ -2,34 +2,67 @@
 
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
-import Image from "next/image"
 import { useData } from "@/context/data-context"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Badge } from "@/components/ui/badge"
 import { Progress } from "@/components/ui/progress"
 import {
   AlertTriangle,
+  ArrowRight,
+  Bell,
+  CalendarDays,
   Check,
+  Clock,
   Factory,
   FilePlus2,
-  PartyPopper,
+  FileText,
+  MapPin,
+  TrendingUp,
   Wallet,
-  X,
-  Trash2,
-  RotateCcw,
 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { resumirFinanceiro } from "@/lib/financeiro"
 import { pedidoRapidoEstaAtrasado } from "@/lib/pedidos-rapidos"
 import { usePapelAtivo } from "@/context/papel-ativo-context"
 import { formatarMoeda } from "@/lib/format"
-import { useAlertas, type CategoriaAlerta } from "@/hooks/use-alertas"
-import { toast } from "sonner"
+import { useAlertas } from "@/hooks/use-alertas"
+import type { VisitaTecnica } from "@/lib/types"
+
+const MESES_CURTOS = [
+  "Jan",
+  "Fev",
+  "Mar",
+  "Abr",
+  "Mai",
+  "Jun",
+  "Jul",
+  "Ago",
+  "Set",
+  "Out",
+  "Nov",
+  "Dez",
+]
+
+function paraIsoLocal(d: Date): string {
+  const ano = d.getFullYear()
+  const mes = String(d.getMonth() + 1).padStart(2, "0")
+  const dia = String(d.getDate()).padStart(2, "0")
+  return `${ano}-${mes}-${dia}`
+}
 
 export default function DashboardPage() {
-  const { materiais, servicos, orcamentos, pedidosRapidos, produtosRapidos, lancamentos } =
-    useData()
+  const {
+    materiais,
+    servicos,
+    orcamentos,
+    clientes,
+    pedidosRapidos,
+    produtosRapidos,
+    lancamentos,
+  } = useData()
   const { papel } = usePapelAtivo()
+  const { alertas, total: totalAlertas } = useAlertas()
 
   const passos = [
     { label: "Cadastrar materiais", feito: materiais.length > 0 },
@@ -39,29 +72,44 @@ export default function DashboardPage() {
   const concluidos = passos.filter((p) => p.feito).length
   const progresso = Math.round((concluidos / passos.length) * 100)
 
-  const abertos = orcamentos.filter((o) => o.status === "aberto").length
-  const totalAbertosValor = orcamentos
-    .filter((o) => o.status === "aberto")
-    .reduce((acc, o) => acc + (o.totalFechado || 0), 0)
-  const estoqueBaixo = materiais.filter(
-    (m) => m.quantidadeEstoque < m.estoqueMinimo
-  ).length
-
-  // `new Date()` ("hoje") não pode entrar no primeiro render: essa tela pode
-  // ser pré-renderizada estaticamente em build (Next.js otimiza páginas
-  // client sem dependências dinâmicas), então a build travaria "hoje" na
-  // data do build para sempre — o mesmo problema de hydration mismatch que o
-  // DataProvider evita para o localStorage (ver context/data-context.tsx),
-  // só que aqui o relógio é a "fonte externa". Começa nulo (igual no
-  // servidor e no primeiro render do cliente) e só calcula depois de montar.
   const [hoje, setHoje] = useState<Date | null>(null)
+  const [saudacao, setSaudacao] = useState("Olá")
+  const [visitasHoje, setVisitasHoje] = useState<VisitaTecnica[]>([])
+
   useEffect(() => {
+    const agora = new Date()
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setHoje(new Date())
+    setHoje(agora)
+    const hora = agora.getHours()
+    setSaudacao(hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite")
+
+    const iso = paraIsoLocal(agora)
+    fetch(`/api/visitas?inicio=${iso}&fim=${iso}`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((dados) => {
+        if (Array.isArray(dados)) {
+          setVisitasHoje(dados.filter((v: VisitaTecnica) => v.status === "agendada"))
+        }
+      })
+      .catch(() => {})
   }, [])
 
+  const abertos = useMemo(
+    () => orcamentos.filter((o) => o.status === "aberto"),
+    [orcamentos]
+  )
+  const totalAbertosValor = useMemo(
+    () => abertos.reduce((acc, o) => acc + (o.totalFechado || 0), 0),
+    [abertos]
+  )
+
+  const estoqueBaixo = useMemo(
+    () => materiais.filter((m) => m.quantidadeEstoque < m.estoqueMinimo).length,
+    [materiais]
+  )
+
   const fechadosNoMes = useMemo(() => {
-    if (!hoje) return null
+    if (!hoje) return 0
     return orcamentos.filter(
       (o) =>
         o.status === "fechado" &&
@@ -71,6 +119,71 @@ export default function DashboardPage() {
     ).length
   }, [orcamentos, hoje])
 
+  const resumoFinanceiro = useMemo(
+    () => resumirFinanceiro(lancamentos, hoje ?? new Date(0)),
+    [lancamentos, hoje]
+  )
+
+  const recebidoNoMes = useMemo(() => {
+    if (!hoje) return 0
+    const mesAtual = hoje.getMonth()
+    const anoAtual = hoje.getFullYear()
+    return lancamentos
+      .filter((l) => {
+        if (l.tipo !== "receita" || l.status !== "pago") return false
+        const ref = l.pagoEm || l.vencimento
+        if (!ref) return false
+        const d = new Date(ref)
+        return d.getMonth() === mesAtual && d.getFullYear() === anoAtual
+      })
+      .reduce((acc, l) => acc + (Number(l.valor) || 0), 0)
+  }, [lancamentos, hoje])
+
+  // Dados dos últimos 6 meses (Receitas pagas vs Despesas pagas)
+  const fluxo6Meses = useMemo(() => {
+    if (!hoje) return []
+    const meses: {
+      chave: string
+      label: string
+      receitas: number
+      despesas: number
+    }[] = []
+
+    for (let i = 5; i >= 0; i--) {
+      const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1)
+      const ano = d.getFullYear()
+      const mes = d.getMonth()
+      meses.push({
+        chave: `${ano}-${mes}`,
+        label: MESES_CURTOS[mes],
+        receitas: 0,
+        despesas: 0,
+      })
+    }
+
+    const mapa = new Map(meses.map((m) => [m.chave, m]))
+    for (const l of lancamentos) {
+      if (l.status !== "pago" || l.pessoal) continue
+      const ref = l.pagoEm || l.vencimento
+      if (!ref) continue
+      const d = new Date(ref)
+      const alvo = mapa.get(`${d.getFullYear()}-${d.getMonth()}`)
+      if (!alvo) continue
+      if (l.tipo === "receita") alvo.receitas += Number(l.valor) || 0
+      else if (l.tipo === "despesa") alvo.despesas += Number(l.valor) || 0
+    }
+    return meses
+  }, [lancamentos, hoje])
+
+  const maxFluxo = useMemo(() => {
+    const maior = fluxo6Meses.reduce(
+      (acc, m) => Math.max(acc, m.receitas, m.despesas),
+      0
+    )
+    return maior > 0 ? maior : 1
+  }, [fluxo6Meses])
+
+  // Produção (pedidos rápidos + OSs de orçamentos)
   const pedidosAtrasados = useMemo(() => {
     if (!hoje) return 0
     return pedidosRapidos.filter((p) => {
@@ -79,32 +192,32 @@ export default function DashboardPage() {
     }).length
   }, [pedidosRapidos, produtosRapidos, hoje])
 
-  const resumoFinanceiro = useMemo(
-    () => resumirFinanceiro(lancamentos, hoje ?? new Date(0)),
-    [lancamentos, hoje]
-  )
+  const etapasProducao = useMemo(() => {
+    const arte =
+      pedidosRapidos.filter((p) => ["aguardando", "aprovado", "arte", "ag_confirmacao"].includes(p.status)).length +
+      orcamentos.filter((o) => o.status === "fechado" && ["aguardando", "arte", "ag_confirmacao"].includes(o.statusProducao || "")).length
 
-  const pedidosEmProducao = pedidosRapidos.filter((p) =>
-    ["aprovado", "arte", "impressao", "acabamento"].includes(p.status)
-  ).length
-  const pedidosProntos = pedidosRapidos.filter(
-    (p) => p.status === "pronto"
-  ).length
+    const impressao =
+      pedidosRapidos.filter((p) => p.status === "impressao").length +
+      orcamentos.filter((o) => o.status === "fechado" && o.statusProducao === "impressao").length
 
-  const { alertas, secoes, apagarAlerta, limparTodos, restaurarTodos, total, temDispensados } = useAlertas()
-  const [abaAlertaAtiva, setAbaAlertaAtiva] = useState<"todas" | CategoriaAlerta>("todas")
+    const acabamento =
+      pedidosRapidos.filter((p) => p.status === "acabamento").length +
+      orcamentos.filter((o) => o.status === "fechado" && o.statusProducao === "acabamento").length
 
-  const secoesVisiveis =
-    abaAlertaAtiva === "todas"
-      ? secoes
-      : secoes.filter((s) => s.categoria === abaAlertaAtiva)
+    const pronto =
+      pedidosRapidos.filter((p) => p.status === "pronto").length +
+      orcamentos.filter((o) => o.status === "fechado" && o.statusProducao === "pronto").length
 
-  const [saudacao, setSaudacao] = useState("Olá")
-  useEffect(() => {
-    const hora = new Date().getHours()
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSaudacao(hora < 12 ? "Bom dia" : hora < 18 ? "Boa tarde" : "Boa noite")
-  }, [])
+    const total = arte + impressao + acabamento + pronto
+    return { arte, impressao, acabamento, pronto, total }
+  }, [pedidosRapidos, orcamentos])
+
+  const ultimosOrcamentos = useMemo(() => {
+    return [...orcamentos]
+      .sort((a, b) => new Date(b.criadoEm).getTime() - new Date(a.criadoEm).getTime())
+      .slice(0, 5)
+  }, [orcamentos])
 
   const tituloDashboard =
     papel === "producao"
@@ -112,50 +225,86 @@ export default function DashboardPage() {
       : papel === "financeiro"
         ? "Painel financeiro"
         : saudacao
+
   const destinoAcao =
     papel === "producao"
-      ? { href: "/producao", label: "Acompanhar produção", Icon: Factory }
+      ? { href: "/producao", label: "Produção", Icon: Factory }
       : papel === "financeiro"
-        ? { href: "/financeiro", label: "Abrir financeiro", Icon: Wallet }
+        ? { href: "/financeiro", label: "Financeiro", Icon: Wallet }
         : { href: "/orcamentos/novo", label: "Novo Orçamento", Icon: FilePlus2 }
 
+  const dataFormatada = hoje
+    ? hoje.toLocaleDateString("pt-BR", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+      })
+    : ""
+
   return (
-    <div className="flex flex-col gap-6">
-      {papel === "dono" && progresso < 100 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Configure seu sistema</CardTitle>
+    <div className="space-y-6 p-4 md:p-6 max-w-7xl mx-auto">
+      {/* Cabeçalho limpo */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">{tituloDashboard}</h1>
+          <p className="text-sm text-muted-foreground capitalize mt-0.5">
+            {dataFormatada || "Visão geral da operação"}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            nativeButton={false}
+            render={<Link href="/alertas" />}
+            className={cn(
+              "gap-2 h-9",
+              totalAlertas > 0 && "border-rose-500/40 text-rose-600 dark:text-rose-400 hover:bg-rose-500/10"
+            )}
+          >
+            <Bell className="h-4 w-4" />
+            <span>
+              {totalAlertas > 0 ? `${totalAlertas} alerta${totalAlertas > 1 ? "s" : ""}` : "Alertas"}
+            </span>
+          </Button>
+
+          <Button
+            size="sm"
+            nativeButton={false}
+            render={<Link href={destinoAcao.href} />}
+            className="gap-2 h-9 font-semibold"
+          >
+            <destinoAcao.Icon className="h-4 w-4" />
+            <span>{destinoAcao.label}</span>
+          </Button>
+        </div>
+      </div>
+
+      {/* Primeiros passos (só aparece se ainda não concluiu) */}
+      {concluidos < passos.length && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
+            <CardTitle className="text-sm font-semibold">
+              Primeiros passos ({concluidos}/{passos.length})
+            </CardTitle>
+            <span className="text-xs font-bold text-primary">{progresso}%</span>
           </CardHeader>
-          <CardContent>
-            <Progress
-              value={progresso}
-              aria-label="Progresso da configuração"
-              className="mb-4"
-            />
-            <div className="flex flex-col gap-2 sm:flex-row sm:gap-6">
-              {passos.map((passo) => (
-                <div
-                  key={passo.label}
-                  className="flex items-center gap-2 text-sm"
-                  aria-label={`${passo.label}: ${passo.feito ? "concluído" : "pendente"}`}
-                >
+          <CardContent className="space-y-3">
+            <Progress value={progresso} className="h-2" />
+            <div className="flex flex-wrap gap-3">
+              {passos.map((p) => (
+                <div key={p.label} className="flex items-center gap-1.5 text-xs">
                   <span
-                    aria-hidden="true"
                     className={cn(
-                      "flex h-5 w-5 items-center justify-center rounded-full border",
-                      passo.feito
-                        ? "border-primary bg-primary text-primary-foreground"
-                        : "border-muted-foreground/40 text-transparent"
+                      "inline-flex h-4 w-4 items-center justify-center rounded-full",
+                      p.feito ? "bg-emerald-500 text-white" : "bg-muted text-muted-foreground"
                     )}
                   >
-                    <Check className="h-3 w-3" />
+                    {p.feito && <Check className="h-3 w-3" />}
                   </span>
-                  <span
-                    className={
-                      passo.feito ? "text-foreground" : "text-muted-foreground"
-                    }
-                  >
-                    {passo.label}
+                  <span className={p.feito ? "line-through text-muted-foreground" : "font-medium"}>
+                    {p.label}
                   </span>
                 </div>
               ))}
@@ -164,263 +313,346 @@ export default function DashboardPage() {
         </Card>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Image
-            src="/brand/logo-simbolo.png"
-            alt="Símbolo da Toldos Print"
-            width={650}
-            height={155}
-            className="h-auto w-[88px] shrink-0"
-          />
-          <h1 className="text-2xl font-semibold">{tituloDashboard}</h1>
-        </div>
-        <Button
-          size="lg"
-          nativeButton={false}
-          render={<Link href={destinoAcao.href} />}
-        >
-          <destinoAcao.Icon className="mr-2 h-4 w-4" />
-          {destinoAcao.label}
-        </Button>
+      {/* 4 KPIs principais */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <Link href="/financeiro" className="block group">
+          <Card className="h-full transition-colors group-hover:border-emerald-500/40">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Recebido no Mês</span>
+                <span className="h-8 w-8 rounded-lg bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+                  <TrendingUp className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-bold tracking-tight text-emerald-500">
+                {formatarMoeda(recebidoNoMes)}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {fechadosNoMes} orçamento{fechadosNoMes === 1 ? "" : "s"} fechado{fechadosNoMes === 1 ? "" : "s"} no mês
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/financeiro" className="block group">
+          <Card className="h-full transition-colors group-hover:border-primary/40">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">A Receber</span>
+                <span className="h-8 w-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center">
+                  <Wallet className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-bold tracking-tight">
+                {formatarMoeda(resumoFinanceiro.aReceber)}
+              </p>
+              <p
+                className={cn(
+                  "text-[11px] font-medium",
+                  resumoFinanceiro.vencidoAReceber > 0
+                    ? "text-rose-500"
+                    : "text-muted-foreground"
+                )}
+              >
+                {resumoFinanceiro.vencidoAReceber > 0
+                  ? `${formatarMoeda(resumoFinanceiro.vencidoAReceber)} vencido`
+                  : "em dia"}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/retornos" className="block group">
+          <Card className="h-full transition-colors group-hover:border-amber-500/40">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Propostas Abertas</span>
+                <span className="h-8 w-8 rounded-lg bg-amber-500/15 text-amber-500 flex items-center justify-center">
+                  <FileText className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-bold tracking-tight">{abertos.length}</p>
+              <p className="text-[11px] text-muted-foreground">
+                {formatarMoeda(totalAbertosValor)} em negociação
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
+
+        <Link href="/producao" className="block group">
+          <Card className="h-full transition-colors group-hover:border-purple-500/40">
+            <CardContent className="p-4 space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-muted-foreground">Na Produção</span>
+                <span className="h-8 w-8 rounded-lg bg-purple-500/15 text-purple-500 flex items-center justify-center">
+                  <Factory className="h-4 w-4" />
+                </span>
+              </div>
+              <p className="text-xl sm:text-2xl font-bold tracking-tight">
+                {etapasProducao.total}
+              </p>
+              <p className="text-[11px] text-muted-foreground">
+                {etapasProducao.pronto} pronto{etapasProducao.pronto === 1 ? "" : "s"}
+                {pedidosAtrasados > 0 && (
+                  <span className="text-rose-500 font-semibold"> · {pedidosAtrasados} atrasado(s)</span>
+                )}
+                {estoqueBaixo > 0 && (
+                  <span className="text-amber-500 font-semibold"> · {estoqueBaixo} estoque baixo</span>
+                )}
+              </p>
+            </CardContent>
+          </Card>
+        </Link>
       </div>
 
-      {hoje && (
-        <Card className="overflow-hidden">
-          <CardHeader className="pb-3 border-b border-border/40">
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-              <CardTitle className="flex items-center gap-2 text-base font-bold flex-wrap">
-                <span className="flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
-                  <span>Alertas e Notificações</span>
-                </span>
-                {total > 0 && (
-                  <span className="rounded-full bg-destructive/15 text-destructive font-bold text-xs px-2 py-0.5">
-                    {total} {total === 1 ? "alerta" : "alertas"}
-                  </span>
-                )}
+      {/* Linha do meio: Gráfico 6 meses + Operação Hoje */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        {/* Gráfico Entradas x Saídas */}
+        <Card className="lg:col-span-7">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
+            <div>
+              <CardTitle className="text-base font-semibold">
+                Entradas vs Saídas (6 meses)
               </CardTitle>
-
-              {total > 0 && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    limparTodos()
-                    toast.success("Todas as notificações foram apagadas.")
-                  }}
-                  className="text-xs font-semibold text-muted-foreground hover:text-destructive flex items-center gap-1 transition-colors cursor-pointer"
-                  title="Apagar todas as notificações visíveis"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  <span>Limpar todas</span>
-                </button>
-              )}
+              <p className="text-xs text-muted-foreground">
+                Valores pagos no financeiro da empresa
+              </p>
             </div>
-
-            {/* Abas de Categorias / Seções */}
-            {secoes.length > 1 && (
-              <div className="flex items-center gap-1.5 overflow-x-auto pt-2 text-xs [scrollbar-width:none]">
-                <button
-                  type="button"
-                  onClick={() => setAbaAlertaAtiva("todas")}
-                  className={cn(
-                    "rounded-lg px-2.5 py-1 font-semibold text-xs transition-colors shrink-0 cursor-pointer",
-                    abaAlertaAtiva === "todas"
-                      ? "bg-primary text-primary-foreground shadow-2xs"
-                      : "bg-muted/70 text-muted-foreground hover:text-foreground"
-                  )}
-                >
-                  Todas ({total})
-                </button>
-                {secoes.map((s) => (
-                  <button
-                    key={s.categoria}
-                    type="button"
-                    onClick={() => setAbaAlertaAtiva(s.categoria)}
-                    className={cn(
-                      "rounded-lg px-2.5 py-1 font-semibold text-xs transition-colors shrink-0 flex items-center gap-1.5 cursor-pointer",
-                      abaAlertaAtiva === s.categoria
-                        ? "bg-primary text-primary-foreground shadow-2xs"
-                        : "bg-muted/70 text-muted-foreground hover:text-foreground"
-                    )}
-                  >
-                    <s.icone className="h-3.5 w-3.5" />
-                    <span>{s.titulo}</span>
-                    <span className="rounded-full bg-black/20 dark:bg-white/20 px-1 text-[10px]">
-                      {s.alertas.length}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            )}
+            <div className="flex items-center gap-3 text-xs">
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
+                Entradas
+              </span>
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-xs bg-rose-500/80" />
+                Saídas
+              </span>
+            </div>
           </CardHeader>
-
-          <CardContent className="pt-3">
-            {total === 0 ? (
-              <div className="flex flex-col items-center justify-center py-6 text-center text-sm text-muted-foreground gap-2">
-                <p className="flex items-center gap-2">
-                  <PartyPopper className="h-4 w-4 text-emerald-500" />
-                  <span>Tudo certo por aqui, nenhum alerta no momento.</span>
-                </p>
-                {temDispensados && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      restaurarTodos()
-                      toast.success("Notificações restauradas!")
-                    }}
-                    className="text-xs font-semibold text-primary hover:underline flex items-center gap-1 cursor-pointer"
-                  >
-                    <RotateCcw className="h-3 w-3" />
-                    <span>Restaurar notificações apagadas</span>
-                  </button>
-                )}
+          <CardContent className="pt-4">
+            {fluxo6Meses.length === 0 ? (
+              <div className="h-48 flex items-center justify-center text-xs text-muted-foreground">
+                Carregando gráfico...
               </div>
             ) : (
-              <div className="flex flex-col gap-4 max-h-72 sm:max-h-80 overflow-y-auto pr-1.5 [scrollbar-width:thin]">
-                {secoesVisiveis.map((secao) => (
-                  <div key={secao.categoria} className="flex flex-col gap-1.5">
-                    {/* Cabeçalho da Seção */}
-                    <div className="flex items-center justify-between px-1 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <secao.icone className={cn("h-3.5 w-3.5", secao.corTexto)} />
-                        <span>{secao.titulo}</span>
-                      </span>
-                      <span className={cn("rounded-md border px-1.5 py-0.2 text-[10px]", secao.corBadge)}>
-                        {secao.alertas.length}
-                      </span>
-                    </div>
-
-                    {/* Lista de Alertas da Seção */}
-                    <div className="flex flex-col gap-1.5">
-                      {secao.alertas.map((alerta) => (
+              <div className="h-52 flex items-end justify-between gap-2 sm:gap-4 pt-6">
+                {fluxo6Meses.map((m) => {
+                  const hRec = Math.max(4, Math.round((m.receitas / maxFluxo) * 100))
+                  const hDesp = Math.max(4, Math.round((m.despesas / maxFluxo) * 100))
+                  return (
+                    <div key={m.chave} className="flex-1 flex flex-col items-center gap-2 h-full">
+                      <div className="flex-1 w-full flex items-end justify-center gap-1.5">
                         <div
-                          key={alerta.id}
-                          className={cn(
-                            "group relative flex items-center justify-between gap-3 rounded-xl border px-3 py-2 text-xs sm:text-sm transition-all hover:shadow-xs",
-                            alerta.categoria === "problema"
-                              ? "border-red-500/60 bg-red-500/10 hover:bg-red-500/20 text-red-700 dark:text-red-300 font-bold shadow-2xs"
-                              : "border-border/80 bg-accent/20 hover:bg-accent/40 text-foreground"
-                          )}
-                        >
-                          <Link
-                            href={alerta.href}
-                            className="flex items-center gap-2.5 min-w-0 flex-1 pr-2"
-                          >
-                            <alerta.Icon
-                              className={cn(
-                                "h-4 w-4 shrink-0",
-                                alerta.categoria === "problema"
-                                  ? "text-red-600 dark:text-red-400 animate-pulse"
-                                  : "text-destructive"
-                              )}
-                            />
-                            <span className="leading-snug break-words">{alerta.texto}</span>
-                          </Link>
-
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <Link
-                              href={alerta.href}
-                              className="text-xs shrink-0 font-bold opacity-80 hover:opacity-100 underline hover:no-underline"
-                            >
-                              Ver →
-                            </Link>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.preventDefault()
-                                e.stopPropagation()
-                                apagarAlerta(alerta.id)
-                                toast.info("Notificação apagada.")
-                              }}
-                              className="p-1 rounded-md text-muted-foreground hover:text-destructive hover:bg-destructive/15 transition-colors cursor-pointer"
-                              title="Apagar notificação"
-                            >
-                              <X className="h-3.5 w-3.5" />
-                            </button>
-                          </div>
-                        </div>
-                      ))}
+                          className="w-4 sm:w-6 rounded-t-md bg-emerald-500/90 transition-all hover:bg-emerald-400"
+                          style={{ height: `${m.receitas > 0 ? hRec : 3}%` }}
+                          title={`Entradas ${m.label}: ${formatarMoeda(m.receitas)}`}
+                        />
+                        <div
+                          className="w-4 sm:w-6 rounded-t-md bg-rose-500/75 transition-all hover:bg-rose-400"
+                          style={{ height: `${m.despesas > 0 ? hDesp : 3}%` }}
+                          title={`Saídas ${m.label}: ${formatarMoeda(m.despesas)}`}
+                        />
+                      </div>
+                      <div className="text-center">
+                        <span className="text-xs font-semibold text-foreground block">
+                          {m.label}
+                        </span>
+                        <span className="text-[10px] text-muted-foreground hidden sm:block">
+                          {m.receitas > 0 ? formatarMoeda(m.receitas).replace(",00", "") : "—"}
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                ))}
-
-                {temDispensados && (
-                  <div className="pt-1 text-center">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        restaurarTodos()
-                        toast.success("Notificações restauradas!")
-                      }}
-                      className="text-[11px] font-semibold text-muted-foreground hover:text-primary transition-colors inline-flex items-center gap-1 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      <span>Restaurar notificações apagadas</span>
-                    </button>
-                  </div>
-                )}
+                  )
+                })}
               </div>
             )}
           </CardContent>
         </Card>
-      )}
 
+        {/* Operação Hoje: Produção + Visitas */}
+        <div className="lg:col-span-5 space-y-4">
+          <Card>
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardTitle className="text-base font-semibold">Fila de Produção</CardTitle>
+              <Link
+                href="/producao"
+                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+              >
+                Abrir <ArrowRight className="h-3 w-3" />
+              </Link>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              {[
+                { label: "Aguardando / Arte", qtd: etapasProducao.arte, cor: "bg-amber-500" },
+                { label: "Impressão / Serralheria", qtd: etapasProducao.impressao, cor: "bg-blue-500" },
+                { label: "Acabamento", qtd: etapasProducao.acabamento, cor: "bg-purple-500" },
+                { label: "Pronto p/ Entrega", qtd: etapasProducao.pronto, cor: "bg-emerald-500" },
+              ].map((etapa) => {
+                const pct =
+                  etapasProducao.total > 0
+                    ? Math.round((etapa.qtd / etapasProducao.total) * 100)
+                    : 0
+                return (
+                  <div key={etapa.label} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-muted-foreground font-medium">{etapa.label}</span>
+                      <span className="font-bold">{etapa.qtd}</span>
+                    </div>
+                    <div className="h-2 w-full rounded-full bg-muted overflow-hidden">
+                      <div
+                        className={cn("h-full rounded-full transition-all", etapa.cor)}
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
+            </CardContent>
+          </Card>
 
-      {papel === "dono" && (
-        <div className="grid gap-4 sm:grid-cols-3">
-          <Indicador
-            titulo="Orçamentos abertos (Propostas)"
-            valor={String(abertos)}
-            subtitulo={totalAbertosValor > 0 ? `${formatarMoeda(totalAbertosValor)} em negociação` : "Propostas comerciais na mesa"}
-          />
-          <Indicador
-            titulo="Fechados no mês"
-            valor={String(fechadosNoMes ?? "—")}
-          />
-          <Indicador titulo="Estoque com alerta baixo" valor={String(estoqueBaixo)} />
+          <Card>
+            <CardHeader className="pb-2 flex flex-row items-center justify-between">
+              <CardTitle className="text-base font-semibold flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                Visitas Técnicas Hoje
+              </CardTitle>
+              <Link
+                href="/visitas"
+                className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+              >
+                Agenda <ArrowRight className="h-3 w-3" />
+              </Link>
+            </CardHeader>
+            <CardContent>
+              {visitasHoje.length === 0 ? (
+                <p className="text-xs text-muted-foreground py-1">
+                  Nenhuma visita técnica agendada para hoje.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {visitasHoje.slice(0, 2).map((v) => (
+                    <div
+                      key={v.id}
+                      className="rounded-lg border bg-muted/30 px-3 py-2 flex items-start justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold truncate">{v.clienteNome}</p>
+                        <p className="text-[11px] text-muted-foreground flex items-center gap-1 truncate">
+                          <MapPin className="h-3 w-3 text-rose-500 shrink-0" />
+                          {v.endereco}
+                        </p>
+                      </div>
+                      <Badge variant="outline" className="shrink-0 text-[10px] gap-1">
+                        <Clock className="h-2.5 w-2.5" />
+                        {v.horario}
+                      </Badge>
+                    </div>
+                  ))}
+                  {visitasHoje.length > 2 && (
+                    <p className="text-[11px] text-muted-foreground">
+                      + {visitasHoje.length - 2} outra(s) hoje
+                    </p>
+                  )}
+                </div>
+              )}
+            </CardContent>
+          </Card>
         </div>
-      )}
+      </div>
 
-      {papel === "producao" && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Indicador titulo="Pedidos em produção" valor={String(pedidosEmProducao)} />
-          <Indicador titulo="Pedidos atrasados" valor={hoje ? String(pedidosAtrasados) : "—"} />
-          <Indicador titulo="Pedidos prontos" valor={String(pedidosProntos)} />
-          <Indicador titulo="Materiais com estoque baixo" valor={String(estoqueBaixo)} />
-        </div>
-      )}
+      {/* Linha inferior: Últimos Orçamentos + Resumo de Alertas */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <Card className="lg:col-span-7">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
+            <CardTitle className="text-base font-semibold">Últimos Orçamentos</CardTitle>
+            <Link
+              href="/orcamentos"
+              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+            >
+              Ver todos <ArrowRight className="h-3 w-3" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {ultimosOrcamentos.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">
+                Nenhum orçamento lançado ainda.
+              </p>
+            ) : (
+              <div className="divide-y divide-border/60">
+                {ultimosOrcamentos.map((o) => {
+                  const cli = clientes.find((c) => c.id === o.clienteId)
+                  const badgeVariant =
+                    o.status === "fechado"
+                      ? "default"
+                      : o.status === "cancelado"
+                        ? "destructive"
+                        : "secondary"
+                  return (
+                    <Link
+                      key={o.id}
+                      href={`/orcamentos/${o.id}/orcamento`}
+                      className="py-2.5 flex items-center justify-between gap-3 hover:bg-muted/30 px-2 -mx-2 rounded-lg transition-colors"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold">#{o.numero}</span>
+                          <span className="text-sm font-medium truncate">
+                            {cli?.nome ?? "Cliente"}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        {o.totalFechado ? (
+                          <span className="text-xs font-bold tabular-nums">
+                            {formatarMoeda(o.totalFechado)}
+                          </span>
+                        ) : null}
+                        <Badge variant={badgeVariant} className="text-[10px] capitalize">
+                          {o.status}
+                        </Badge>
+                      </div>
+                    </Link>
+                  )
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-      {papel === "financeiro" && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <Indicador titulo="A receber" valor={formatarMoeda(resumoFinanceiro.aReceber)} />
-          <Indicador titulo="A pagar" valor={formatarMoeda(resumoFinanceiro.aPagar)} />
-          <Indicador
-            titulo="Vencido"
-            valor={hoje ? formatarMoeda(resumoFinanceiro.vencidoAReceber + resumoFinanceiro.vencidoAPagar) : "—"}
-          />
-          <Indicador
-            titulo="Saldo recebido − pago"
-            valor={formatarMoeda(resumoFinanceiro.recebido - resumoFinanceiro.pago)}
-          />
-        </div>
-      )}
+        <Card className="lg:col-span-5">
+          <CardHeader className="pb-2 flex flex-row items-center justify-between">
+            <CardTitle className="text-base font-semibold flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-amber-500" />
+              Alertas Prioritários
+            </CardTitle>
+            <Link
+              href="/alertas"
+              className="text-xs font-semibold text-primary hover:underline flex items-center gap-1"
+            >
+              Ver todos ({totalAlertas}) <ArrowRight className="h-3 w-3" />
+            </Link>
+          </CardHeader>
+          <CardContent>
+            {alertas.length === 0 ? (
+              <p className="text-xs text-muted-foreground py-4 text-center">
+                Tudo tranquilo — nenhum alerta pendente.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {alertas.slice(0, 4).map((alerta) => (
+                  <Link
+                    key={alerta.id}
+                    href={alerta.href}
+                    className="block rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs font-medium hover:bg-muted/50 transition-colors truncate"
+                  >
+                    {alerta.texto}
+                  </Link>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
-  )
-}
-
-function Indicador({ titulo, valor, subtitulo }: { titulo: string; valor: string; subtitulo?: string }) {
-  return (
-    <Card>
-      <CardHeader>
-        <CardTitle className="text-sm font-medium text-muted-foreground">
-          {titulo}
-        </CardTitle>
-      </CardHeader>
-      <CardContent>
-        <div className="text-3xl font-bold">{valor}</div>
-        {subtitulo && <p className="text-xs text-muted-foreground mt-1 font-medium">{subtitulo}</p>}
-      </CardContent>
-    </Card>
   )
 }
