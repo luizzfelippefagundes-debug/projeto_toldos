@@ -25,7 +25,19 @@ import { formatarDataInput, interpretarDataLocal } from "@/lib/date"
 import { ajustarParcelaIrma, datasMensaisAncoradas, nomeDaParcela } from "@/lib/parcelas"
 import { formatarMoeda } from "@/lib/format"
 import { Switch } from "@/components/ui/switch"
-import { Plus, Copy, Check, Sparkles, Camera, Loader2, ScanLine } from "lucide-react"
+import {
+  Plus,
+  Copy,
+  Check,
+  Sparkles,
+  Camera,
+  Loader2,
+  ScanLine,
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsUpDown,
+} from "lucide-react"
 import { toast } from "sonner"
 import { cn } from "@/lib/utils"
 import {
@@ -150,6 +162,11 @@ function LancamentoFormFields({
   )
   const [numeroBoleto, setNumeroBoleto] = useState(lancamento?.numeroBoleto ?? inicial?.numeroBoleto ?? "")
   const [escanandoCodigo, setEscanandoCodigo] = useState(false)
+  const [calendarioVencAberto, setCalendarioVencAberto] = useState(false)
+  const [mesCalendarioVenc, setMesCalendarioVenc] = useState(() => {
+    const dt = interpretarDataLocal(vencimento) ?? new Date()
+    return new Date(dt.getFullYear(), dt.getMonth(), 1)
+  })
   const inputScanCamera = useRef<HTMLInputElement>(null)
   const [pessoal, setPessoal] = useState(lancamento?.pessoal ?? false)
   const [despesaFixa, setDespesaFixa] = useState(lancamento?.despesaFixa ?? inicial?.despesaFixa ?? false)
@@ -440,16 +457,186 @@ function LancamentoFormFields({
         </div>
 
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor="vencimento" className="text-xs font-semibold text-foreground">
+          <Label className="text-xs font-semibold text-foreground">
             Vencimento
           </Label>
-          <Input
-            id="vencimento"
-            type="date"
-            value={vencimento}
-            onChange={(e) => setVencimento(e.target.value)}
-            className="h-11 sm:h-10 text-base sm:text-sm"
-          />
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => {
+              if (!calendarioVencAberto) {
+                const dt = interpretarDataLocal(vencimento) ?? new Date()
+                setMesCalendarioVenc(new Date(dt.getFullYear(), dt.getMonth(), 1))
+              }
+              setCalendarioVencAberto((prev) => !prev)
+            }}
+            className="h-11 sm:h-10 w-full justify-between font-normal text-base sm:text-sm cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <CalendarDays className="h-4 w-4 text-primary shrink-0" />
+              <span>
+                {(() => {
+                  const dt = interpretarDataLocal(vencimento)
+                  if (!dt) return vencimento || "Escolher data"
+                  const dias = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"]
+                  return `${dias[dt.getDay()]}, ${vencimento.split("-").reverse().join("/")}`
+                })()}
+              </span>
+            </span>
+            <ChevronsUpDown className="h-4 w-4 opacity-50 shrink-0" />
+          </Button>
+
+          {calendarioVencAberto && (() => {
+            const ano = mesCalendarioVenc.getFullYear()
+            const mes = mesCalendarioVenc.getMonth()
+            const primeiro = new Date(ano, mes, 1)
+            const ultimo = new Date(ano, mes + 1, 0)
+            const diaSem = primeiro.getDay()
+            const inicio = new Date(ano, mes, 1 - (diaSem === 0 ? 6 : diaSem - 1))
+            const fimDiaSem = ultimo.getDay()
+            const fim = new Date(
+              ultimo.getFullYear(),
+              ultimo.getMonth(),
+              ultimo.getDate() + (fimDiaSem === 0 ? 0 : 7 - fimDiaSem)
+            )
+            const semanas: Date[][] = []
+            let cur = new Date(inicio)
+            while (cur <= fim) {
+              semanas.push(
+                Array.from({ length: 7 }, (_, i) => new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + i))
+              )
+              cur = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + 7)
+            }
+            const hojeStr = hojeISO()
+            const somarHoje = (dias: number) => {
+              const h = new Date()
+              h.setDate(h.getDate() + dias)
+              return formatarDataInput(h)
+            }
+
+            return (
+              <div className="rounded-xl border bg-popover p-3 shadow-md space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 cursor-pointer"
+                    onClick={() => setMesCalendarioVenc(new Date(ano, mes - 1, 1))}
+                  >
+                    <ChevronLeft className="h-3.5 w-3.5" />
+                  </Button>
+                  <span className="text-xs font-semibold capitalize">
+                    {mesCalendarioVenc.toLocaleDateString("pt-BR", { month: "long", year: "numeric" })}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    className="h-7 w-7 cursor-pointer"
+                    onClick={() => setMesCalendarioVenc(new Date(ano, mes + 1, 1))}
+                  >
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-7 text-center text-[10px] font-semibold text-muted-foreground">
+                  <span>Seg</span>
+                  <span>Ter</span>
+                  <span>Qua</span>
+                  <span>Qui</span>
+                  <span>Sex</span>
+                  <span>Sáb</span>
+                  <span>Dom</span>
+                </div>
+
+                <div className="space-y-0.5">
+                  {semanas.map((sem) => (
+                    <div key={formatarDataInput(sem[0])} className="grid grid-cols-7 gap-0.5">
+                      {sem.map((dia) => {
+                        const iso = formatarDataInput(dia)
+                        const noMes = dia.getMonth() === mes
+                        const selecionado = iso === vencimento
+                        const ehHoje = iso === hojeStr
+                        return (
+                          <button
+                            key={iso}
+                            type="button"
+                            onClick={() => {
+                              setVencimento(iso)
+                              setCalendarioVencAberto(false)
+                            }}
+                            className={cn(
+                              "h-8 rounded-md text-xs font-medium transition-colors cursor-pointer",
+                              !noMes && "opacity-30",
+                              selecionado
+                                ? "bg-primary text-primary-foreground font-bold"
+                                : ehHoje
+                                ? "bg-primary/15 text-primary font-semibold hover:bg-primary/25"
+                                : "hover:bg-accent"
+                            )}
+                          >
+                            {dia.getDate()}
+                          </button>
+                        )
+                      })}
+                    </div>
+                  ))}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-1.5 border-t">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setVencimento(hojeStr)
+                      setCalendarioVencAberto(false)
+                    }}
+                  >
+                    Hoje
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setVencimento(somarHoje(1))
+                      setCalendarioVencAberto(false)
+                    }}
+                  >
+                    Amanhã
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setVencimento(somarHoje(7))
+                      setCalendarioVencAberto(false)
+                    }}
+                  >
+                    +7 dias
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs cursor-pointer"
+                    onClick={() => {
+                      setVencimento(somarHoje(30))
+                      setCalendarioVencAberto(false)
+                    }}
+                  >
+                    +30 dias
+                  </Button>
+                </div>
+              </div>
+            )
+          })()}
         </div>
 
         {/* Campo de Código de Barras / Boleto */}
