@@ -68,6 +68,8 @@ export function LancamentoDetalheDialog({
   const [copiadoBoleto, setCopiadoBoleto] = useState(false)
   const [copiadoPix, setCopiadoPix] = useState(false)
   const [enviandoRecibo, setEnviandoRecibo] = useState(false)
+  const [enviandoLembrete, setEnviandoLembrete] = useState(false)
+  const [enviandoCobranca, setEnviandoCobranca] = useState(false)
 
   if (!lancamento) return null
 
@@ -284,18 +286,73 @@ export function LancamentoDetalheDialog({
     setQuantasPagas("")
   }
 
-  function mandarLembrete() {
+  async function mandarLembrete() {
     if (!lancamento || !cliente) return
-    addMensagemBot({
-      clienteId: cliente.id,
-      clienteNome: cliente.nome,
-      telefone: cliente.telefone,
-      texto: `Lembrete: "${lancamento.descricao}" no valor de ${formatarMoeda(lancamento.valor)} ${vencido ? "venceu em" : "vence em"} ${formatarData(lancamento.vencimento)}.`,
-      origem: "lembrete",
-      autor: "bot",
-    })
-    toast.success(`Lembrete registrado pra ${cliente.nome}`)
-    onOpenChange(false)
+    if (!cliente.telefone) {
+      toast.error("Este cliente não tem telefone cadastrado.")
+      return
+    }
+
+    const primeiroNome = cliente.nome.split(" ")[0] || cliente.nome
+    const texto = `Olá, ${primeiroNome}! Passando para lembrar da cobrança "${lancamento.descricao}" no valor de ${formatarMoeda(lancamento.valor)}, com vencimento em ${formatarData(lancamento.vencimento)}. Qualquer dúvida estamos à disposição!`
+
+    setEnviandoLembrete(true)
+    try {
+      const res = await fetch("/api/whatsapp/enviar-notificacao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          clienteId: cliente.id,
+          clienteNome: cliente.nome,
+          telefone: cliente.telefone,
+          mensagem: texto,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) {
+        throw new Error(data?.resultado?.data || data?.erro || "Falha ao enviar mensagem pelo WhatsApp")
+      }
+      toast.success(`Lembrete enviado no WhatsApp para ${cliente.nome}!`)
+      onOpenChange(false)
+    } catch (err: any) {
+      toast.error(`Lembrete NÃO enviado: ${err?.message || "verifique a conexão do WhatsApp"}`)
+    } finally {
+      setEnviandoLembrete(false)
+    }
+  }
+
+  async function enviarCobrancaWhatsapp() {
+    if (!lancamento || !cliente) return
+    if (!cliente.telefone) {
+      toast.error("Este cliente não tem telefone cadastrado.")
+      return
+    }
+
+    setEnviandoCobranca(true)
+    try {
+      const res = await fetch("/api/whatsapp/enviar-cobranca", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orcamentoId: lancamento.origem === "orcamento" ? lancamento.origemId : undefined,
+          usarValorInformado: true,
+          valor: lancamento.valor,
+          telefone: cliente.telefone,
+          clienteNome: cliente.nome,
+          numero: lancamento.descricao,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || !data.ok) {
+        throw new Error(data?.erro || "Falha ao enviar cobrança pelo robô")
+      }
+      toast.success(`Cobrança (Pix e Cartão) de ${formatarMoeda(lancamento.valor)} enviada no WhatsApp para ${cliente.nome}!`)
+      onOpenChange(false)
+    } catch (err: any) {
+      toast.error(`Cobrança NÃO enviada: ${err?.message || "verifique a conexão do robô"}`)
+    } finally {
+      setEnviandoCobranca(false)
+    }
   }
 
   function handleRemover() {
@@ -684,10 +741,36 @@ export function LancamentoDetalheDialog({
               )}
 
               {lancamento.status === "pendente" && cliente && (
-                <Button variant="outline" size="sm" onClick={mandarLembrete}>
-                  <MessageCircle className="mr-2 h-4 w-4" />
-                  Lembrete
-                </Button>
+                <>
+                  {lancamento.tipo === "receita" && (
+                    <Button
+                      size="sm"
+                      className="bg-emerald-600 text-white hover:bg-emerald-700"
+                      disabled={enviandoCobranca || !cliente.telefone}
+                      onClick={enviarCobrancaWhatsapp}
+                    >
+                      {enviandoCobranca ? (
+                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      ) : (
+                        <Send className="mr-2 h-4 w-4" />
+                      )}
+                      {enviandoCobranca ? "Enviando..." : "Cobrar Pix / Cartão (Zap)"}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={enviandoLembrete || !cliente.telefone}
+                    onClick={mandarLembrete}
+                  >
+                    {enviandoLembrete ? (
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    ) : (
+                      <MessageCircle className="mr-2 h-4 w-4" />
+                    )}
+                    {enviandoLembrete ? "Enviando..." : "Lembrete"}
+                  </Button>
+                </>
               )}
 
               {lancamento.tipo === "despesa" && (

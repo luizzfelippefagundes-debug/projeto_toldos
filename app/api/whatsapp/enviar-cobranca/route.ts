@@ -11,7 +11,7 @@ import type { Orcamento } from "@/lib/types"
 
 export async function POST(req: Request) {
   try {
-    const { orcamentoId, telefone, clienteNome, valor, numero } = await req.json()
+    const { orcamentoId, telefone, clienteNome, valor, numero, usarValorInformado } = await req.json()
 
     if (!telefone) {
       return NextResponse.json({ erro: "Telefone do cliente é obrigatório" }, { status: 400 })
@@ -58,7 +58,9 @@ export async function POST(req: Request) {
         } as Orcamento
 
         clienteId = orcamento.clienteId ?? null
-        totalFinal = orcamento.totalFechado ? Number(orcamento.totalFechado) : totalFinal
+        if (!(usarValorInformado && totalFinal > 0)) {
+          totalFinal = orcamento.totalFechado ? Number(orcamento.totalFechado) : totalFinal
+        }
         numeroOS = formatarNumeroOrcamento(orcamento.numero, orcamento.criadoEm)
 
         const clienteRows = await sql`SELECT nome, telefone FROM clientes WHERE id = ${orcamento.clienteId} LIMIT 1`
