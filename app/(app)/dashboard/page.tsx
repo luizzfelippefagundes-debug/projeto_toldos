@@ -75,6 +75,9 @@ export default function DashboardPage() {
   const [hoje, setHoje] = useState<Date | null>(null)
   const [saudacao, setSaudacao] = useState("Olá")
   const [visitasHoje, setVisitasHoje] = useState<VisitaTecnica[]>([])
+  const [periodoMeses, setPeriodoMeses] = useState<3 | 6 | 12>(6)
+  const [incluirPendentesGrafico, setIncluirPendentesGrafico] = useState(false)
+  const [mesAtivoChave, setMesAtivoChave] = useState<string | null>(null)
 
   useEffect(() => {
     const agora = new Date()
@@ -139,23 +142,25 @@ export default function DashboardPage() {
       .reduce((acc, l) => acc + (Number(l.valor) || 0), 0)
   }, [lancamentos, hoje])
 
-  // Dados dos últimos 6 meses (Receitas pagas vs Despesas pagas)
-  const fluxo6Meses = useMemo(() => {
+  // Dados dinâmicos dos últimos N meses (Receitas vs Despesas)
+  const fluxoMeses = useMemo(() => {
     if (!hoje) return []
     const meses: {
       chave: string
       label: string
+      labelCompleto: string
       receitas: number
       despesas: number
     }[] = []
 
-    for (let i = 5; i >= 0; i--) {
+    for (let i = periodoMeses - 1; i >= 0; i--) {
       const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1)
       const ano = d.getFullYear()
       const mes = d.getMonth()
       meses.push({
         chave: `${ano}-${mes}`,
         label: MESES_CURTOS[mes],
+        labelCompleto: `${MESES_CURTOS[mes]}/${ano}`,
         receitas: 0,
         despesas: 0,
       })
@@ -163,8 +168,9 @@ export default function DashboardPage() {
 
     const mapa = new Map(meses.map((m) => [m.chave, m]))
     for (const l of lancamentos) {
-      if (l.status !== "pago" || l.pessoal) continue
-      const ref = l.pagoEm || l.vencimento
+      if (l.pessoal) continue
+      if (!incluirPendentesGrafico && l.status !== "pago") continue
+      const ref = l.status === "pago" ? l.pagoEm || l.vencimento : l.vencimento
       if (!ref) continue
       const d = new Date(ref)
       const alvo = mapa.get(`${d.getFullYear()}-${d.getMonth()}`)
@@ -173,15 +179,24 @@ export default function DashboardPage() {
       else if (l.tipo === "despesa") alvo.despesas += Number(l.valor) || 0
     }
     return meses
-  }, [lancamentos, hoje])
+  }, [lancamentos, hoje, periodoMeses, incluirPendentesGrafico])
 
   const maxFluxo = useMemo(() => {
-    const maior = fluxo6Meses.reduce(
+    const maior = fluxoMeses.reduce(
       (acc, m) => Math.max(acc, m.receitas, m.despesas),
       0
     )
     return maior > 0 ? maior : 1
-  }, [fluxo6Meses])
+  }, [fluxoMeses])
+
+  const mesSelecionadoInfo = useMemo(() => {
+    if (fluxoMeses.length === 0) return null
+    if (mesAtivoChave) {
+      const achado = fluxoMeses.find((m) => m.chave === mesAtivoChave)
+      if (achado) return achado
+    }
+    return fluxoMeses[fluxoMeses.length - 1]
+  }, [fluxoMeses, mesAtivoChave])
 
   // Produção (pedidos rápidos + OSs de orçamentos)
   const pedidosAtrasados = useMemo(() => {
@@ -407,63 +422,168 @@ export default function DashboardPage() {
 
       {/* Linha do meio: Gráfico 6 meses + Operação Hoje */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        {/* Gráfico Entradas x Saídas */}
-        <Card className="lg:col-span-7">
-          <CardHeader className="pb-2 flex flex-row items-center justify-between">
-            <div>
-              <CardTitle className="text-base font-semibold">
-                Entradas vs Saídas (6 meses)
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Valores pagos no financeiro da empresa
-              </p>
+        {/* Gráfico dinâmico Entradas x Saídas */}
+        <Card className="lg:col-span-7 flex flex-col">
+          <CardHeader className="pb-3 space-y-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <CardTitle className="text-base font-semibold">
+                  Entradas vs Saídas ({periodoMeses} meses)
+                </CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  Passe o mouse ou toque em um mês para ver o saldo detalhado
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center rounded-lg border bg-muted/40 p-0.5">
+                  {([3, 6, 12] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setPeriodoMeses(n)}
+                      className={cn(
+                        "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                        periodoMeses === n
+                          ? "bg-background text-foreground shadow-xs"
+                          : "text-muted-foreground hover:text-foreground"
+                      )}
+                    >
+                      {n}M
+                    </button>
+                  ))}
+                </div>
+
+                <div className="flex items-center rounded-lg border bg-muted/40 p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setIncluirPendentesGrafico(false)}
+                    className={cn(
+                      "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                      !incluirPendentesGrafico
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Pagos
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIncluirPendentesGrafico(true)}
+                    className={cn(
+                      "rounded-md px-2 py-1 text-[11px] font-semibold transition-colors cursor-pointer",
+                      incluirPendentesGrafico
+                        ? "bg-background text-foreground shadow-xs"
+                        : "text-muted-foreground hover:text-foreground"
+                    )}
+                  >
+                    Previsto
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="flex items-center gap-3 text-xs">
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-emerald-500" />
-                Entradas
-              </span>
-              <span className="flex items-center gap-1.5">
-                <span className="h-2.5 w-2.5 rounded-xs bg-rose-500/80" />
-                Saídas
-              </span>
-            </div>
+
+            {mesSelecionadoInfo && (
+              <div className="grid grid-cols-3 gap-2 rounded-xl border bg-muted/30 px-3 py-2 text-xs">
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+                    Entradas · {mesSelecionadoInfo.labelCompleto}
+                  </span>
+                  <span className="font-bold text-emerald-500 tabular-nums">
+                    {formatarMoeda(mesSelecionadoInfo.receitas)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+                    Saídas · {mesSelecionadoInfo.labelCompleto}
+                  </span>
+                  <span className="font-bold text-rose-500 tabular-nums">
+                    {formatarMoeda(mesSelecionadoInfo.despesas)}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-[10px] uppercase tracking-wider text-muted-foreground block">
+                    Saldo do mês
+                  </span>
+                  {(() => {
+                    const saldo = mesSelecionadoInfo.receitas - mesSelecionadoInfo.despesas
+                    return (
+                      <span
+                        className={cn(
+                          "font-bold tabular-nums",
+                          saldo >= 0 ? "text-emerald-500" : "text-rose-500"
+                        )}
+                      >
+                        {saldo >= 0 ? "+" : ""}
+                        {formatarMoeda(saldo)}
+                      </span>
+                    )
+                  })()}
+                </div>
+              </div>
+            )}
           </CardHeader>
-          <CardContent className="pt-4">
-            {fluxo6Meses.length === 0 ? (
+
+          <CardContent className="pt-2 flex-1 flex flex-col justify-end">
+            {fluxoMeses.length === 0 ? (
               <div className="h-48 flex items-center justify-center text-xs text-muted-foreground">
                 Carregando gráfico...
               </div>
             ) : (
-              <div className="h-52 flex items-end justify-between gap-2 sm:gap-4 pt-6">
-                {fluxo6Meses.map((m) => {
-                  const hRec = Math.max(4, Math.round((m.receitas / maxFluxo) * 100))
-                  const hDesp = Math.max(4, Math.round((m.despesas / maxFluxo) * 100))
-                  return (
-                    <div key={m.chave} className="flex-1 flex flex-col items-center gap-2 h-full">
-                      <div className="flex-1 w-full flex items-end justify-center gap-1.5">
-                        <div
-                          className="w-4 sm:w-6 rounded-t-md bg-emerald-500/90 transition-all hover:bg-emerald-400"
-                          style={{ height: `${m.receitas > 0 ? hRec : 3}%` }}
-                          title={`Entradas ${m.label}: ${formatarMoeda(m.receitas)}`}
-                        />
-                        <div
-                          className="w-4 sm:w-6 rounded-t-md bg-rose-500/75 transition-all hover:bg-rose-400"
-                          style={{ height: `${m.despesas > 0 ? hDesp : 3}%` }}
-                          title={`Saídas ${m.label}: ${formatarMoeda(m.despesas)}`}
-                        />
-                      </div>
-                      <div className="text-center">
-                        <span className="text-xs font-semibold text-foreground block">
+              <div className="relative">
+                {/* Linhas de grade sutis */}
+                <div className="pointer-events-none absolute inset-x-0 top-2 bottom-9 flex flex-col justify-between">
+                  <div className="border-t border-dashed border-border/50" />
+                  <div className="border-t border-dashed border-border/40" />
+                  <div className="border-t border-border/60" />
+                </div>
+
+                <div className="relative h-52 flex items-end justify-between gap-1.5 sm:gap-3 pt-2">
+                  {fluxoMeses.map((m) => {
+                    const hRec = Math.max(4, Math.round((m.receitas / maxFluxo) * 100))
+                    const hDesp = Math.max(4, Math.round((m.despesas / maxFluxo) * 100))
+                    const ativo = mesSelecionadoInfo?.chave === m.chave
+                    return (
+                      <button
+                        key={m.chave}
+                        type="button"
+                        onMouseEnter={() => setMesAtivoChave(m.chave)}
+                        onClick={() => setMesAtivoChave(m.chave)}
+                        className={cn(
+                          "flex-1 flex flex-col items-center gap-2 h-full rounded-lg px-0.5 py-1 transition-colors cursor-pointer",
+                          ativo ? "bg-muted/45" : "hover:bg-muted/25"
+                        )}
+                      >
+                        <div className="flex-1 w-full flex items-end justify-center gap-1">
+                          <div
+                            className={cn(
+                              "rounded-t-md bg-emerald-500 transition-all duration-300",
+                              periodoMeses === 12 ? "w-2 sm:w-3.5" : "w-3.5 sm:w-5",
+                              ativo ? "opacity-100" : "opacity-80"
+                            )}
+                            style={{ height: `${m.receitas > 0 ? hRec : 3}%` }}
+                          />
+                          <div
+                            className={cn(
+                              "rounded-t-md bg-rose-500 transition-all duration-300",
+                              periodoMeses === 12 ? "w-2 sm:w-3.5" : "w-3.5 sm:w-5",
+                              ativo ? "opacity-95" : "opacity-75"
+                            )}
+                            style={{ height: `${m.despesas > 0 ? hDesp : 3}%` }}
+                          />
+                        </div>
+                        <span
+                          className={cn(
+                            "text-[11px] font-semibold",
+                            ativo ? "text-foreground" : "text-muted-foreground"
+                          )}
+                        >
                           {m.label}
                         </span>
-                        <span className="text-[10px] text-muted-foreground hidden sm:block">
-                          {m.receitas > 0 ? formatarMoeda(m.receitas).replace(",00", "") : "—"}
-                        </span>
-                      </div>
-                    </div>
-                  )
-                })}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
             )}
           </CardContent>
