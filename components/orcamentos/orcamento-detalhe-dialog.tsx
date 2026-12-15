@@ -23,7 +23,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { OrcamentoDetalhes } from "@/components/orcamentos/orcamento-detalhes"
 import { EnviarWhatsappDialog } from "@/components/orcamentos/enviar-whatsapp-dialog"
-import { Printer, FileText, FileCheck, Pencil, Copy, RotateCcw, Trash2, MessageCircle } from "lucide-react"
+import { Printer, FileText, FileCheck, Pencil, Copy, RotateCcw, Trash2, MessageCircle, Factory } from "lucide-react"
 import { toast } from "sonner"
 
 export function OrcamentoDetalheDialog({
@@ -33,7 +33,7 @@ export function OrcamentoDetalheDialog({
   orcamentoId: string | null
   onOpenChange: (open: boolean) => void
 }) {
-  const { orcamentos, clientes, reabrirOrcamento, duplicarOrcamento, removeOrcamento } = useData()
+  const { orcamentos, clientes, reabrirOrcamento, duplicarOrcamento, removeOrcamento, moverOrcamentoProducao } = useData()
   const router = useRouter()
   const [confirmarRemocao, setConfirmarRemocao] = useState(false)
   const [whatsappAberto, setWhatsappAberto] = useState(false)
@@ -60,6 +60,15 @@ export function OrcamentoDetalheDialog({
     router.push("/orcamentos/novo")
   }
 
+  function handleEnviarProducao() {
+    if (!orcamento) return
+    moverOrcamentoProducao(orcamento.id, "aprovado")
+    toast.success(`OS #${orcamento.numero} enviada para a fila de Produção!`, {
+      action: { label: "Ir para Produção", onClick: () => router.push("/producao") },
+    })
+    onOpenChange(false)
+  }
+
   function handleRemover() {
     if (!orcamento) return
     removeOrcamento(orcamento.id)
@@ -80,6 +89,16 @@ export function OrcamentoDetalheDialog({
               <OrcamentoDetalhes orcamento={orcamento} />
 
               <div className="flex flex-wrap gap-2 border-t border-border pt-4">
+                {orcamento.status !== "cancelado" && !orcamento.statusProducao && (
+                  <Button
+                    size="sm"
+                    className="bg-emerald-600 text-white hover:bg-emerald-700"
+                    onClick={handleEnviarProducao}
+                  >
+                    <Factory className="mr-2 h-4 w-4" />
+                    Enviar p/ Produção
+                  </Button>
+                )}
                 {orcamento.status !== "cancelado" && (
                   <Button
                     variant="outline"
