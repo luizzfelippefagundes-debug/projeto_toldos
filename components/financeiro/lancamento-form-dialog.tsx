@@ -8,6 +8,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { Combobox } from "@/components/ui/combobox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -646,30 +647,23 @@ function LancamentoFormFields({
             </Select>
           </div>
 
-          <div className="flex flex-col gap-1.5">
+          <div className="flex min-w-0 flex-col gap-1.5">
             <Label className="text-xs font-semibold text-foreground">Cliente (opcional)</Label>
-            <Select
+            <Combobox
+              options={[
+                { value: "nenhum", label: "Nenhum" },
+                ...clientes.map((c) => ({
+                  value: c.id,
+                  label: c.telefone ? `${c.nome} (${c.telefone})` : c.nome,
+                })),
+              ]}
               value={clienteId}
-              onValueChange={(v) => setClienteId(v ?? "nenhum")}
-            >
-              <SelectTrigger className="h-11 sm:h-10 text-base sm:text-sm">
-                <SelectValue>
-                  {(v: string) =>
-                    v === "nenhum"
-                      ? "Nenhum"
-                      : (clientes.find((c) => c.id === v)?.nome ?? "Nenhum")
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="nenhuma">Nenhum</SelectItem>
-                {clientes.map((c) => (
-                  <SelectItem key={c.id} value={c.id}>
-                    {c.nome}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onValueChange={(v) => setClienteId(v || "nenhum")}
+              placeholder="Selecionar cliente"
+              searchPlaceholder="Buscar cliente por nome ou telefone..."
+              emptyText="Nenhum cliente encontrado."
+              className="w-full min-w-0"
+            />
           </div>
         </div>
 
