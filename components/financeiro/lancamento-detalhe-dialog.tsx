@@ -335,6 +335,7 @@ export function LancamentoDetalheDialog({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           orcamentoId: lancamento.origem === "orcamento" ? lancamento.origemId : undefined,
+          lancamentoId: lancamento.id,
           usarValorInformado: true,
           valor: lancamento.valor,
           telefone: cliente.telefone,

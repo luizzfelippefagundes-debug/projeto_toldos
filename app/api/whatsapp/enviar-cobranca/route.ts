@@ -11,7 +11,7 @@ import type { Orcamento } from "@/lib/types"
 
 export async function POST(req: Request) {
   try {
-    const { orcamentoId, telefone, clienteNome, valor, numero, usarValorInformado } = await req.json()
+    const { orcamentoId, lancamentoId, telefone, clienteNome, valor, numero, usarValorInformado } = await req.json()
 
     if (!telefone) {
       return NextResponse.json({ erro: "Telefone do cliente é obrigatório" }, { status: 400 })
@@ -97,25 +97,43 @@ export async function POST(req: Request) {
           linkAssinatura = `${baseUrl}/assinar/${tokenAssinatura}`
         }
 
-        // 2. Link de Cartão de Crédito Mercado Pago
-        linkPagamento = (r.link_pagamento as string | null) ?? ""
-        if (!linkPagamento && totalFinal > 0) {
-          try {
-            const resMp = await criarLinkPagamentoMercadoPago({
-              valor: totalFinal,
-              descricao: `Ordem de Serviço #${numeroOS} - Toldos Print`,
-              externalReference: `orc-${orcamento.id}`,
-              clienteNome: nomeClienteFinal,
-              clienteTelefone: telefone,
-            })
-            if (resMp.linkPagamento) {
-              linkPagamento = resMp.linkPagamento
-              await sql`UPDATE orcamentos SET link_pagamento = ${linkPagamento}, mp_preference_id = ${resMp.preferenciaId || null} WHERE id = ${orcamento.id}`
-            }
-          } catch (e) {
-            console.warn("[enviar-cobranca] Erro ao criar link MP:", e)
+        // 2. Link de Cartão de Crédito Mercado Pago (só reutiliza cache se não for valor específico de parcela)
+        if (!usarValorInformado && !lancamentoId) {
+          linkPagamento = (r.link_pagamento as string | null) ?? ""
+        }
+      }
+    }
+
+    // 2b. Gera link Mercado Pago (para parcela específica lan-..., lançamento manual ou orçamento sem cache)
+    if (!linkPagamento && totalFinal > 0) {
+      try {
+        const refExterna = lancamentoId
+          ? `lan-${lancamentoId}`
+          : orcamentoId
+            ? `orc-${orcamentoId.replace(/^orc-/, "")}`
+            : `cob-${Date.now()}`
+        const descMp = numeroOS
+          ? `Ordem de Serviço #${numeroOS} - Toldos Print`
+          : numero
+            ? `${numero} - Toldos Print`
+            : `Cobrança - Toldos Print`
+
+        const resMp = await criarLinkPagamentoMercadoPago({
+          valor: totalFinal,
+          descricao: descMp,
+          externalReference: refExterna,
+          clienteNome: nomeClienteFinal,
+          clienteTelefone: telefone,
+        })
+        if (resMp.linkPagamento) {
+          linkPagamento = resMp.linkPagamento
+          if (orcamentoId && !usarValorInformado && !lancamentoId) {
+            const semPrefixo = orcamentoId.startsWith("orc-") ? orcamentoId.slice(4) : orcamentoId
+            await sql`UPDATE orcamentos SET link_pagamento = ${linkPagamento}, mp_preference_id = ${resMp.preferenciaId || null} WHERE id = ${orcamentoId} OR id = ${`orc-${semPrefixo}`}`
           }
         }
+      } catch (e) {
+        console.warn("[enviar-cobranca] Erro ao criar link MP:", e)
       }
     }
 
@@ -133,10 +151,11 @@ export async function POST(req: Request) {
       : ""
 
     const totalFormatado = formatarMoeda(totalFinal)
-    const primeiroNome = nomeClienteFinal.split(" ")[0]
+    const primeiroNomeRaw = nomeClienteFinal.split(" ")[0] || ""
+    const saudacao = /[a-zA-ZÀ-ÿ]/.test(primeiroNomeRaw) ? `Olá, ${primeiroNomeRaw}!` : "Olá!"
 
     const linkCartaoBloco = linkPagamento
-      ? `\n2️⃣ *Cartão de Crédito (em até 12x no Mercado Pago):*\n👉 ${linkPagamento}\n`
+      ? `\n2️⃣ *Cartão de Crédito ou Pix (Mercado Pago — até 12x, baixa automática):*\n👉 ${linkPagamento}\n`
       : ""
     const linkAssinaturaBloco = linkAssinatura
       ? `\n✍️ *Assinatura Digital da OS:*\n👉 ${linkAssinatura}\n`
@@ -150,7 +169,7 @@ export async function POST(req: Request) {
       : "Assim que realizar o pagamento, favor enviar o comprovante por aqui para darmos andamento imediato na produção! 🤝✨"
 
     const mensagem =
-      `Olá, ${primeiroNome}! Seguem as opções de pagamento da sua *Ordem de Serviço nº ${numeroOS || ""}* da Toldos Print. 📄✨\n\n` +
+      `${saudacao} Seguem as opções de pagamento da sua *Ordem de Serviço nº ${numeroOS || numero || ""}* da Toldos Print. 📄✨\n\n` +
       `💰 *Valor Total:* ${totalFormatado}\n\n` +
       `*Qual forma de pagamento você prefere?*\n\n` +
       `1️⃣ *Pix (à vista):*\n` +

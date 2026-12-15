@@ -42,7 +42,81 @@ export async function POST(request: Request) {
     if (pagamento.status === "approved") {
       const sql = getSql()
       const agora = pagamento.pagoEm || new Date().toISOString()
-      const orcamentoIdRef = (pagamento.externalReference || "").replace(/^orc-/, "")
+      const refRaw = pagamento.externalReference || ""
+
+      const formaTexto = pagamento.metodoPagamento === "credit_card"
+        ? `Cartão de Crédito${pagamento.parcelas ? ` (${pagamento.parcelas}x)` : ""}`
+        : pagamento.metodoPagamento === "debit_card"
+          ? "Cartão de Débito"
+          : "Pix"
+
+      const formaCodigo =
+        pagamento.metodoPagamento === "credit_card"
+          ? "cartao_credito"
+          : pagamento.metodoPagamento === "debit_card"
+            ? "cartao_debito"
+            : "pix"
+
+      // Caso 1: Cobrança específica de um lançamento do Financeiro (ex: parcela restante 50%)
+      if (refRaw.startsWith("lan-")) {
+        const lanId = refRaw.slice(4)
+        const atualizados = await sql`
+          UPDATE lancamentos_financeiros SET
+            status = 'pago',
+            pago_em = ${agora},
+            forma_pagamento = ${formaCodigo}
+          WHERE id = ${lanId} AND status <> 'pago'
+          RETURNING id, descricao, valor, cliente_id
+        `
+
+        if (atualizados.length === 0) {
+          return NextResponse.json({ ok: true, jaProcessado: paymentId })
+        }
+
+        const lan = atualizados[0]
+        let clienteNome = "Cliente"
+        let clienteTelefone = ""
+        if (lan.cliente_id) {
+          const cRows = await sql`SELECT nome, telefone FROM clientes WHERE id = ${lan.cliente_id} LIMIT 1`
+          if (cRows.length > 0) {
+            clienteNome = String(cRows[0].nome || "Cliente")
+            clienteTelefone = String(cRows[0].telefone || "")
+          }
+        }
+
+        const valorFormatado = formatarMoeda(pagamento.valor ?? Number(lan.valor ?? 0))
+        if (clienteTelefone) {
+          const msgCliente =
+            `Olá, ${clienteNome.split(" ")[0]}! 🎉\n\n` +
+            `Confirmamos o recebimento do seu pagamento via ${formaTexto} no valor de *${valorFormatado}* referente a *${lan.descricao}* na Toldos Print!\n\n` +
+            `Já demos baixa no sistema. Qualquer dúvida é só chamar por aqui! 😊`
+          await enviarMensagemWhatsapp(clienteTelefone, msgCliente).catch(() => {})
+          await registrarMensagemBot({
+            clienteId: (lan.cliente_id as string) ?? null,
+            clienteNome,
+            telefone: clienteTelefone,
+            texto: msgCliente,
+            origem: "automatica",
+            autor: "bot",
+          }).catch(() => {})
+        }
+
+        const telEmpresa = process.env.WHATSAPP_EMPRESA_NUMERO
+        if (telEmpresa) {
+          const msgEmpresa =
+            `💰 *PAGAMENTO RECEBIDO (FINANCEIRO)!*\n\n` +
+            `👤 *Cliente:* ${clienteNome}\n` +
+            `📋 *Descrição:* ${lan.descricao}\n` +
+            `💵 *Valor:* ${valorFormatado}\n` +
+            `💳 *Forma:* ${formaTexto}\n\n` +
+            `✅ Lançamento marcado como pago automaticamente!`
+          await enviarMensagemWhatsapp(telEmpresa, msgEmpresa).catch(() => {})
+        }
+
+        return NextResponse.json({ ok: true, status: pagamento.status, lancamentoId: lanId })
+      }
+
+      const orcamentoIdRef = refRaw.replace(/^orc-/, "")
 
       // Busca orçamentos que tenham esse mp_payment_id ou consulta por externalReference
       const orcamentos = await sql`
