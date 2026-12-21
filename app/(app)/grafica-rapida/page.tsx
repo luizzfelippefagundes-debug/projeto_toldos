@@ -152,6 +152,7 @@ function CotacaoRapida({
   const [clienteNome, setClienteNome] = useState("")
   const [clienteTelefone, setClienteTelefone] = useState("")
   const [observacao, setObservacao] = useState("")
+  const [enviandoWhatsapp, setEnviandoWhatsapp] = useState(false)
 
   const variante = produto.variantes.find((v) => v.id === varianteId)
   const total = variante?.preco ?? 0
@@ -167,11 +168,42 @@ function CotacaoRapida({
     return linhas.join("\n")
   }
 
-  function abrirWhatsapp() {
-    const texto = encodeURIComponent(mensagemWhatsapp())
+  async function abrirWhatsapp() {
     const digitos = clienteTelefone.replace(/\D/g, "")
-    const numero = digitos ? `55${digitos}` : ""
-    window.open(`https://wa.me/${numero}?text=${texto}`, "_blank")
+    if (digitos.length < 10) {
+      toast.error("Informe o telefone/WhatsApp do cliente com DDD para enviar direto.")
+      return
+    }
+    const numero = digitos.startsWith("55") && digitos.length >= 12 ? digitos : `55${digitos}`
+    const mensagem = mensagemWhatsapp()
+    setEnviandoWhatsapp(true)
+    try {
+      const res = await fetch("/api/whatsapp/enviar-notificacao", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          telefone: numero,
+          mensagem,
+          clienteNome: clienteNome.trim() || numero,
+        }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok || data.ok === false) {
+        throw new Error(data.erro || "Falha ao enviar pelo robô do WhatsApp.")
+      }
+      toast.success("Orçamento enviado direto no WhatsApp do cliente!")
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Erro ao enviar pelo WhatsApp."
+      toast.error(msg, {
+        action: {
+          label: "Abrir WhatsApp",
+          onClick: () =>
+            window.open(`https://wa.me/${numero}?text=${encodeURIComponent(mensagem)}`, "_blank"),
+        },
+      })
+    } finally {
+      setEnviandoWhatsapp(false)
+    }
   }
 
   function salvarPedido(status: "aguardando" | "aprovado") {
@@ -303,9 +335,9 @@ function CotacaoRapida({
             </span>
           </div>
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={abrirWhatsapp}>
+            <Button variant="outline" onClick={abrirWhatsapp} disabled={enviandoWhatsapp}>
               <MessageCircle className="mr-2 h-4 w-4" />
-              WhatsApp
+              {enviandoWhatsapp ? "Enviando..." : "WhatsApp"}
             </Button>
             <Button variant="outline" onClick={() => salvarPedido("aguardando")}>
               <Save className="mr-2 h-4 w-4" />

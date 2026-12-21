@@ -13,9 +13,20 @@ import { ArrowLeft, MessageCircle, Printer, FileCheck } from "lucide-react"
 import { SimuladorMercadoPagoDialog } from "@/components/orcamentos/simulador-mercadopago-dialog"
 import { CobrancaCartaoDialog } from "@/components/orcamentos/cobranca-cartao-dialog"
 import { formatarData, formatarMoeda } from "@/lib/format"
-import { linkWhatsapp, mensagemOrcamentoWhatsapp } from "@/lib/whatsapp"
+import { linkWhatsapp, mensagemOrcamentoWhatsapp, telefoneParaWhatsapp } from "@/lib/whatsapp"
 import { gerarPdfOrcamento } from "@/lib/pdf-orcamento"
-import { compartilharOuBaixarArquivo } from "@/lib/compartilhar"
+
+function arquivoParaBase64(arquivo: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => {
+      const res = typeof reader.result === "string" ? reader.result : ""
+      resolve(res.replace(/^data:[^;]+;base64,/, ""))
+    }
+    reader.onerror = () => reject(reader.error ?? new Error("Falha ao ler PDF"))
+    reader.readAsDataURL(arquivo)
+  })
+}
 
 export default function OrcamentoOficialPage() {
   const { id } = useParams<{ id: string }>()
@@ -82,23 +93,58 @@ export default function OrcamentoOficialPage() {
     total: formatarMoeda(total).replace(/\u00a0/g, " "),
     validoAte: formatarData(validoAte.toISOString()),
   })
+  const telefoneDestino = telefoneParaWhatsapp(cliente?.telefone ?? "")
   const linkDoWhatsapp = linkWhatsapp(cliente?.telefone ?? "", mensagemWhatsapp)
 
   async function handleEnviarWhatsapp() {
-    if (!linkDoWhatsapp) return
+    if (!telefoneDestino || !orcamento) return
     setEnviando(true)
     try {
-      const arquivo = await gerarPdfOrcamento("orcamento-print", `Orcamento-${numero}.pdf`)
-      const resultado = await compartilharOuBaixarArquivo(arquivo, mensagemWhatsapp)
-      if (resultado === "compartilhado") {
-        toast.success("Escolha o WhatsApp e o contato na tela de compartilhamento.")
-      } else if (resultado === "baixado") {
-        toast.success("PDF baixado. Abrindo o WhatsApp \u2014 \u00e9 s\u00f3 anexar o arquivo na conversa.")
-        window.open(linkDoWhatsapp, "_blank")
+      const nomeArquivo = `Orcamento-${numero}.pdf`
+      let pdfBase64: string | undefined
+
+      try {
+        const arquivo = await gerarPdfOrcamento("orcamento-print", nomeArquivo)
+        // Mantém abaixo do limite de payload da API; se passar, o servidor gera o PDF.
+        if (arquivo.size <= 3 * 1024 * 1024) {
+          pdfBase64 = await arquivoParaBase64(arquivo)
+        }
+      } catch {
+        // Fallback: o servidor gera o PDF caso a captura na tela falhe.
       }
-    } catch {
-      toast.error("N\u00e3o consegui gerar o PDF. Abrindo o WhatsApp sem o anexo.")
-      window.open(linkDoWhatsapp, "_blank")
+
+      const res = await fetch("/api/whatsapp/enviar-orcamento", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          orcamentoId: orcamento.id,
+          telefone: telefoneDestino,
+          mensagem: mensagemWhatsapp,
+          pdfBase64,
+          nomeArquivo,
+          clienteNome: cliente?.nome ?? "Cliente",
+          clienteId: cliente?.id ?? null,
+        }),
+      })
+
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        throw new Error(data.erro || "Falha ao enviar orçamento pelo WhatsApp.")
+      }
+
+      toast.success(
+        `Orçamento em PDF enviado direto no WhatsApp para ${cliente?.nome ?? "o cliente"}!`
+      )
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Erro ao enviar pelo robô do WhatsApp."
+      toast.error(msg, {
+        action: linkDoWhatsapp
+          ? {
+              label: "Abrir WhatsApp",
+              onClick: () => window.open(linkDoWhatsapp, "_blank"),
+            }
+          : undefined,
+      })
     } finally {
       setEnviando(false)
     }
@@ -112,10 +158,10 @@ export default function OrcamentoOficialPage() {
           Voltar
         </Button>
         <div className="flex flex-wrap gap-2">
-          {linkDoWhatsapp ? (
+          {telefoneDestino ? (
             <Button variant="outline" onClick={handleEnviarWhatsapp} disabled={enviando}>
               <MessageCircle className="mr-2 h-4 w-4" />
-              {enviando ? "Gerando PDF..." : "Enviar pelo WhatsApp"}
+              {enviando ? "Enviando pelo WhatsApp..." : "Enviar pelo WhatsApp"}
             </Button>
           ) : (
             <Button variant="outline" disabled title="O cliente não tem telefone cadastrado">
