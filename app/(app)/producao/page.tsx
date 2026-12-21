@@ -1556,6 +1556,44 @@ export default function ProducaoPage() {
     setArrastandoId(String(event.active.id))
   }
 
+  function abrirQcPorId(activeId: string) {
+    if (activeId.startsWith("orc-")) {
+      const orcId = activeId.slice(4)
+      const orc = orcamentos.find((o) => o.id === orcId)
+      if (!orc) return
+      const cli = clientes.find((c) => c.id === orc.clienteId)
+      abrirQc({
+        tipo: "orcamento",
+        id: orc.id,
+        numero: orc.numero,
+        clienteNome: cli?.nome ?? "Cliente",
+        clienteTelefone: cli?.telefone ?? null,
+        fotoAtual: orc.fotoProntoUrl,
+        arteUrl: orc.arteUrl,
+        valorTotal: orc.totalFechado,
+        produtoNome: orc.item.largura ? "Comunicação Visual" : "Serviço",
+        quantidadeTotal: 1,
+      })
+      return
+    }
+
+    const pedido = pedidosRapidos.find((p) => p.id === activeId)
+    if (!pedido) return
+    abrirQc({
+      tipo: "pedido",
+      id: pedido.id,
+      numero: pedido.numero,
+      clienteNome: pedido.clienteNome,
+      clienteTelefone: pedido.clienteTelefone,
+      fotoAtual: pedido.fotoProntoUrl,
+      arteUrl: pedido.arteUrl,
+      comissaoPercent: pedido.comissaoPercent,
+      valorTotal: pedido.total,
+      produtoNome: pedido.produtoNome ?? produtoDoPedido(pedido)?.nome,
+      quantidadeTotal: 1,
+    })
+  }
+
   function handleDragEnd(event: DragEndEvent) {
     setArrastandoId(null)
     const { active, over } = event
@@ -1606,6 +1644,10 @@ export default function ProducaoPage() {
           const orcId = activeId.slice(4)
           const orc = orcamentos.find((o) => o.id === orcId)
           if (orc && orc.statusProducao !== statusDestino) {
+            if (statusDestino === "pronto") {
+              abrirQcPorId(activeId)
+              return
+            }
             const cli = clientes.find((c) => c.id === orc.clienteId)
             solicitarConfirmacao(
               cli?.nome ?? "Cliente",
@@ -1618,6 +1660,10 @@ export default function ProducaoPage() {
         } else {
           const pedido = pedidosRapidos.find((p) => p.id === activeId)
           if (pedido && pedido.status !== statusDestino) {
+            if (statusDestino === "pronto") {
+              abrirQcPorId(activeId)
+              return
+            }
             solicitarConfirmacao(
               pedido.clienteNome,
               pedido.clienteTelefone,
@@ -1639,6 +1685,10 @@ export default function ProducaoPage() {
       const orcId = activeId.slice(4)
       const orc = orcamentos.find((o) => o.id === orcId)
       if (!orc || orc.statusProducao === novoStatus) return
+      if (novoStatus === "pronto") {
+        abrirQcPorId(activeId)
+        return
+      }
       const cli = clientes.find((c) => c.id === orc.clienteId)
       solicitarConfirmacao(
         cli?.nome ?? "Cliente",
@@ -1650,6 +1700,10 @@ export default function ProducaoPage() {
     } else {
       const pedido = pedidosRapidos.find((p) => p.id === activeId)
       if (!pedido || pedido.status === novoStatus) return
+      if (novoStatus === "pronto") {
+        abrirQcPorId(activeId)
+        return
+      }
       solicitarConfirmacao(
         pedido.clienteNome,
         pedido.clienteTelefone,
@@ -2006,7 +2060,7 @@ export default function ProducaoPage() {
                   )}
 
                   {/* O Botão Principal: Marcar como Pronto (Abre Foto Obrigatória para o Kaio) */}
-                  {item.status !== "pronto" ? (
+                  {item.status !== "pronto" || !item.fotoProntoUrl ? (
                     <button
                       type="button"
                       onClick={() => {
@@ -2027,7 +2081,11 @@ export default function ProducaoPage() {
                       className="w-full py-3 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-sm font-bold shadow-md flex items-center justify-center gap-2 cursor-pointer transition-all"
                     >
                       <Camera className="h-5 w-5" />
-                      <span>Marcar como Peça Pronta (Tirar Foto)</span>
+                      <span>
+                        {item.status === "pronto"
+                          ? "Enviar Foto da Peça Pronta"
+                          : "Marcar como Peça Pronta (Tirar Foto)"}
+                      </span>
                     </button>
                   ) : (
                     <div className="w-full py-2.5 px-3 rounded-xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 dark:text-emerald-400 text-xs font-bold flex items-center justify-center gap-1.5">
@@ -4851,7 +4909,13 @@ function PedidoCardConteudo({
         <span className="text-[10px] text-muted-foreground font-medium">Trocar status:</span>
         <Select
           value={pedido.status}
-          onValueChange={(val) => onMudarStatus(val as StatusPedidoRapido)}
+          onValueChange={(val) => {
+            if (val === "pronto" && onAbrirQc) {
+              onAbrirQc()
+              return
+            }
+            onMudarStatus(val as StatusPedidoRapido)
+          }}
         >
           <SelectTrigger className="h-6 text-[11px] font-medium px-2 py-0 w-auto min-w-[120px] border-border/80 bg-background/80">
             <div className="flex items-center gap-1.5 truncate">
@@ -5183,7 +5247,13 @@ function OrcamentoCardConteudo({
         <span className="text-[10px] text-muted-foreground font-medium">Trocar status:</span>
         <Select
           value={statusAtual}
-          onValueChange={(val) => onMudarStatus(val as StatusPedidoRapido)}
+          onValueChange={(val) => {
+            if (val === "pronto" && onAbrirQc) {
+              onAbrirQc()
+              return
+            }
+            onMudarStatus(val as StatusPedidoRapido)
+          }}
         >
           <SelectTrigger className="h-6 text-[11px] font-medium px-2 py-0 w-auto min-w-[120px] border-border/80 bg-background/80">
             <div className="flex items-center gap-1.5 truncate">

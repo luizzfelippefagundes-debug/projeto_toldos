@@ -2,6 +2,23 @@ import { NextResponse } from "next/server"
 import { getSql } from "@/lib/db"
 import { garantirColunasOrcamentos, garantirColunasPedidosRapidos } from "@/lib/migracoes"
 import { registrarMensagemBot } from "@/lib/bot-registro"
+import { enviarMensagemWhatsapp } from "@/lib/evolution-api"
+import { obterTelefoneKaio } from "@/lib/notificacoes-producao"
+
+async function notificarKaioArteAprovada(numero: unknown, nomeCliente: string) {
+  try {
+    const telKaio = await obterTelefoneKaio()
+    if (!telKaio) return
+    const msg =
+      `🎨✅ *ARTE APROVADA PELO CLIENTE!*\n\n` +
+      `• *Pedido / OS:* #${String(numero)}\n` +
+      `• *Cliente:* ${nomeCliente}\n\n` +
+      `O pedido avançou automaticamente para *Impressão* na Produção!`
+    await enviarMensagemWhatsapp(telKaio, msg)
+  } catch (err) {
+    console.warn("[arte/aprovar] Falha ao avisar Kaio no WhatsApp:", err)
+  }
+}
 
 export async function POST(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -42,6 +59,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
       })
     }
 
+    await notificarKaioArteAprovada(r.numero, nome)
+
     return NextResponse.json({
       sucesso: true,
       tipo: "orcamento",
@@ -75,6 +94,8 @@ export async function POST(_req: Request, { params }: { params: Promise<{ id: st
         autor: "bot",
       })
     }
+
+    await notificarKaioArteAprovada(p.numero, (p.cliente_nome as string) || "Cliente")
 
     return NextResponse.json({
       sucesso: true,
