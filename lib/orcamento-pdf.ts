@@ -43,13 +43,14 @@ export interface ItemAdicionalPdf {
   unidadeMaterial: UnidadeMedida
 }
 
-type LinhaBruta = Omit<LinhaOrcamento, "valorUnitario">
+type LinhaBruta = Omit<LinhaOrcamento, "valorUnitario"> & { ajusteItem?: number }
 
 function linhaDoProduto(
   item: ItemProduto,
   nomeMaterial: string,
   unidadeMaterial: UnidadeMedida,
-  valorTotal: number
+  valorTotal: number,
+  ajusteItem = 0
 ): LinhaBruta {
   const pecas = quantidadePecas(item)
   const nome =
@@ -61,6 +62,7 @@ function linhaDoProduto(
     quantidade: unidadeMaterial === "m2" ? pecas : item.quantidadeUnidades || 1,
     unidade: "un",
     valorTotal,
+    ...(ajusteItem !== 0 ? { ajusteItem } : {}),
     ...(item.observacao?.trim() ? { observacao: item.observacao.trim() } : {}),
   }
 }
@@ -86,8 +88,9 @@ function linhasDosAcabamentos(
 /**
  * Monta as linhas da tabela "Serviços" a partir do cálculo do orçamento: uma
  * linha pro produto (material + mão de obra), uma por acabamento e uma pra
- * instalação e deslocamento. Margem, desconto, imposto e ajuste manual são
- * diluídos proporcionalmente nas linhas pra a soma bater com o total final.
+ * instalação e deslocamento. Margem, desconto %, imposto e ajuste geral são
+ * diluídos proporcionalmente nas linhas; já o ajuste manual de cada item entra
+ * direto na linha daquele item específico, sem afetar os demais.
  */
 export function gerarLinhasOrcamento({
   item,
@@ -111,8 +114,9 @@ export function gerarLinhasOrcamento({
   const valorPrincipal = partePrincipal
     ? partePrincipal.subtotalMaterial + partePrincipal.subtotalMaoDeObra
     : resultado.subtotalMaterial + resultado.subtotalMaoDeObra
+  const ajustePrincipal = partePrincipal?.ajusteManual ?? item.ajusteManual ?? 0
   const brutas: LinhaBruta[] = [
-    linhaDoProduto(item, nomeMaterial, unidadeMaterial, valorPrincipal),
+    linhaDoProduto(item, nomeMaterial, unidadeMaterial, valorPrincipal, ajustePrincipal),
     ...linhasDosAcabamentos(item, acabamentosDisponiveis),
   ]
   ;(adicionais ?? []).forEach((adicional, i) => {
@@ -122,7 +126,8 @@ export function gerarLinhasOrcamento({
         adicional.item,
         adicional.nomeMaterial,
         adicional.unidadeMaterial,
-        parte ? parte.subtotalMaterial + parte.subtotalMaoDeObra : 0
+        parte ? parte.subtotalMaterial + parte.subtotalMaoDeObra : 0,
+        parte ? parte.ajusteManual : 0
       )
     )
     // Adicional sem material no cadastro entra zerado no cálculo (acabamentos
@@ -149,10 +154,12 @@ export function gerarLinhasOrcamento({
   }
 
   const somaBruta = brutas.reduce((s, l) => s + l.valorTotal, 0)
-  const fator = somaBruta > 0 ? total / somaBruta : 0
-  const linhas = brutas.map((l) => ({
+  const somaAjustesItens = brutas.reduce((s, l) => s + (l.ajusteItem ?? 0), 0)
+  const totalParaDiluir = total - somaAjustesItens
+  const fator = somaBruta > 0 ? totalParaDiluir / somaBruta : 0
+  const linhas = brutas.map(({ ajusteItem, ...l }) => ({
     ...l,
-    valorTotal: arredondar(somaBruta > 0 ? l.valorTotal * fator : 0),
+    valorTotal: arredondar((somaBruta > 0 ? l.valorTotal * fator : 0) + (ajusteItem ?? 0)),
   }))
 
   // Sem custo calculado (ou arredondamento): o total vai na linha do produto.

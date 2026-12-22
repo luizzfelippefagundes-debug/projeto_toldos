@@ -92,6 +92,8 @@ export interface ItemProduto {
   horasEstimadas: number
   acabamentos?: AcabamentoSelecionado[]
   observacao?: string
+  // Ajuste em R$ exclusivo deste item (+ acréscimo ou - desconto).
+  ajusteManual?: number
 }
 
 // Item a mais no mesmo orçamento (ex.: uma janela junto com as portas). Não

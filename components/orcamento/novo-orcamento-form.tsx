@@ -122,6 +122,7 @@ export function NovoOrcamentoForm() {
   const [quantidadeUnidades, setQuantidadeUnidades] = useState("1")
   const [horasEstimadas, setHorasEstimadas] = useState("")
   const [observacaoItem, setObservacaoItem] = useState("")
+  const [ajusteManualItem, setAjusteManualItem] = useState("0")
   // Itens a mais do orçamento (além do principal, que usa os campos acima).
   const [extras, setExtras] = useState<ItemAdicionalForm[]>([])
   const [ajusteManual, setAjusteManual] = useState("0")
@@ -200,6 +201,7 @@ export function NovoOrcamentoForm() {
     setQuantidadeUnidades(String(orcamentoEditando.item.quantidadeUnidades || 1))
     setHorasEstimadas(orcamentoEditando.item.horasEstimadas ? String(orcamentoEditando.item.horasEstimadas) : "")
     setObservacaoItem(orcamentoEditando.item.observacao ?? "")
+    setAjusteManualItem(String(orcamentoEditando.item.ajusteManual ?? 0))
     setAjusteManual(String(orcamentoEditando.ajusteManual))
     setValidadeDias(String(orcamentoEditando.validadeDias ?? 7))
     const acabamentos = orcamentoEditando.item.acabamentos ?? []
@@ -250,6 +252,7 @@ export function NovoOrcamentoForm() {
       rascunho.item.horasEstimadas ? String(rascunho.item.horasEstimadas) : ""
     )
     setObservacaoItem(rascunho.item.observacao ?? "")
+    setAjusteManualItem(String(rascunho.item.ajusteManual ?? 0))
     setAjusteManual(String(rascunho.ajusteManual))
     const acabamentos = rascunho.item.acabamentos ?? []
     setAcabamentosAtivos(
@@ -311,6 +314,7 @@ export function NovoOrcamentoForm() {
           dados.altura ||
           (dados.extras && dados.extras.length > 0) ||
           dados.observacaoItem ||
+          (dados.ajusteManualItem && dados.ajusteManualItem !== "0") ||
           (dados.ajusteManual && dados.ajusteManual !== "0") ||
           (dados.acabamentosAtivos && Object.values(dados.acabamentosAtivos).some(Boolean))
         )
@@ -325,6 +329,7 @@ export function NovoOrcamentoForm() {
           if (dados.quantidadeUnidades) setQuantidadeUnidades(dados.quantidadeUnidades)
           if (dados.horasEstimadas) setHorasEstimadas(dados.horasEstimadas)
           if (dados.observacaoItem) setObservacaoItem(dados.observacaoItem)
+          if (dados.ajusteManualItem) setAjusteManualItem(dados.ajusteManualItem)
           if (dados.extras) setExtras(dados.extras)
           if (dados.ajusteManual) setAjusteManual(dados.ajusteManual)
           if (dados.entradaPercent) setEntradaPercent(dados.entradaPercent)
@@ -379,6 +384,7 @@ export function NovoOrcamentoForm() {
       altura ||
       extras.length > 0 ||
       observacaoItem ||
+      (ajusteManualItem && ajusteManualItem !== "0") ||
       (ajusteManual && ajusteManual !== "0") ||
       Object.values(acabamentosAtivos).some(Boolean)
     )
@@ -399,6 +405,7 @@ export function NovoOrcamentoForm() {
           quantidadeUnidades,
           horasEstimadas,
           observacaoItem,
+          ajusteManualItem,
           extras,
           ajusteManual,
           entradaPercent,
@@ -447,6 +454,7 @@ export function NovoOrcamentoForm() {
     quantidadeUnidades,
     horasEstimadas,
     observacaoItem,
+    ajusteManualItem,
     extras,
     ajusteManual,
     entradaPercent,
@@ -579,6 +587,7 @@ export function NovoOrcamentoForm() {
       comissaoPercent: numeroOuZero(comissaoColaborador) > 0 ? numeroOuZero(comissaoColaborador) : undefined,
       fotos: fotos.length > 0 ? fotos : undefined,
       observacao: observacaoItem.trim() || undefined,
+      ajusteManual: numeroOuZero(ajusteManualItem) !== 0 ? numeroOuZero(ajusteManualItem) : undefined,
       itensAdicionais: extras.length > 0 ? extras.map(formParaItem) : undefined,
     }),
     [
@@ -589,6 +598,7 @@ export function NovoOrcamentoForm() {
       quantidadeUnidades,
       horasEstimadas,
       observacaoItem,
+      ajusteManualItem,
       acabamentosAtivos,
       acabamentosQtd,
       instalacaoIncluida,
@@ -694,6 +704,7 @@ export function NovoOrcamentoForm() {
     descontoValido &&
     horasEstimadasValidas &&
     Number.isInteger(Number(numAjudantes)) &&
+    isFiniteNumberInput(ajusteManualItem) &&
     isFiniteNumberInput(ajusteManual) &&
     Boolean(resultado) &&
     Number.isFinite(resultado?.total) &&
@@ -712,6 +723,7 @@ export function NovoOrcamentoForm() {
     !cliente && "selecione o cliente",
     !material && "selecione o material",
     material && !medidasValidas && "preencha as medidas corretamente",
+    !isFiniteNumberInput(ajusteManualItem) && "Item 1: revise o ajuste manual",
     ...pendenciasExtras,
     !camposOpcionaisValidos && "revise os campos de instalação/deslocamento",
     !acabamentosValidos && "informe a quantidade dos acabamentos marcados",
@@ -734,6 +746,7 @@ export function NovoOrcamentoForm() {
       !material && "selecione o material",
       material && !medidasValidas && "preencha as medidas corretamente",
       !horasEstimadasValidas && "informe as horas estimadas do serviço",
+      !isFiniteNumberInput(ajusteManualItem) && "Item 1: revise o ajuste manual",
       ...pendenciasExtras,
     ],
     3: [!acabamentosValidos && "informe a quantidade dos acabamentos marcados"],
@@ -1346,16 +1359,35 @@ export function NovoOrcamentoForm() {
                 )}
 
                 {material && (
-                  <div className="flex flex-col gap-2">
-                    <Label htmlFor="observacaoItem">
-                      Observações do item <span className="font-normal text-muted-foreground">(opcional)</span>
-                    </Label>
-                    <Input
-                      id="observacaoItem"
-                      placeholder="Ex.: adesivo porta de vidro comum, aplicar pelo lado de dentro..."
-                      value={observacaoItem}
-                      onChange={(e) => setObservacaoItem(e.target.value)}
-                    />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="observacaoItem">
+                        Observações do item <span className="font-normal text-muted-foreground">(opcional)</span>
+                      </Label>
+                      <Input
+                        id="observacaoItem"
+                        placeholder="Ex.: adesivo porta de vidro comum, aplicar pelo lado de dentro..."
+                        value={observacaoItem}
+                        onChange={(e) => setObservacaoItem(e.target.value)}
+                      />
+                    </div>
+                    <div className="flex flex-col gap-2">
+                      <Label htmlFor="ajusteItem1">
+                        Ajuste deste item (R$){" "}
+                        <span className="font-normal text-muted-foreground">(opcional)</span>
+                      </Label>
+                      <Input
+                        id="ajusteItem1"
+                        type="number"
+                        step="0.01"
+                        value={ajusteManualItem}
+                        onChange={(e) => setAjusteManualItem(e.target.value)}
+                        placeholder="+ acréscimo ou - desconto"
+                      />
+                      <span className="text-[11px] text-muted-foreground">
+                        (+) acréscimo ou (-) desconto só neste item
+                      </span>
+                    </div>
                   </div>
                 )}
 
@@ -1916,9 +1948,17 @@ export function NovoOrcamentoForm() {
                         <span>{formatarMoeda(resultado.comDesconto)}</span>
                       </div>
                     )}
+                    {resultado.subtotalAjustesItens !== 0 && (
+                      <div className="flex justify-between">
+                        <span className="text-muted-foreground">Ajustes por item (R$)</span>
+                        <span className={resultado.subtotalAjustesItens < 0 ? "text-emerald-500" : "text-amber-500"}>
+                          {formatarMoeda(resultado.subtotalAjustesItens)}
+                        </span>
+                      </div>
+                    )}
                     {Number(ajusteManual) !== 0 && (
                       <div className="flex justify-between">
-                        <span className="text-muted-foreground">Ajuste em Dinheiro (R$)</span>
+                        <span className="text-muted-foreground">Ajuste geral (R$)</span>
                         <span>{formatarMoeda(Number(ajusteManual))}</span>
                       </div>
                     )}

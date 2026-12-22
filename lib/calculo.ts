@@ -22,6 +22,7 @@ export interface ResultadoItem {
   subtotalMaterial: number
   subtotalMaoDeObra: number
   subtotalAcabamentos: number
+  ajusteManual: number
 }
 
 export interface CatalogoOrcamento {
@@ -31,6 +32,7 @@ export interface CatalogoOrcamento {
 
 export interface ResultadoCalculoCompleto extends ResultadoCalculo {
   subtotalAcabamentos: number
+  subtotalAjustesItens: number
   itens: ResultadoItem[]
   subtotalInstalacao: number
   subtotalDeslocamento: number
@@ -135,6 +137,7 @@ export function calcularOrcamentoCompleto(
       subtotalMaterial: base.subtotalMaterial,
       subtotalMaoDeObra: base.subtotalMaoDeObra,
       subtotalAcabamentos: subtotalAcabamentosDe(item, acabamentosDisponiveis),
+      ajusteManual: item.ajusteManual ?? 0,
     },
   ]
   for (const extra of item.itensAdicionais ?? []) {
@@ -146,6 +149,7 @@ export function calcularOrcamentoCompleto(
         subtotalMaterial: 0,
         subtotalMaoDeObra: 0,
         subtotalAcabamentos: 0,
+        ajusteManual: 0,
       })
       continue
     }
@@ -158,6 +162,7 @@ export function calcularOrcamentoCompleto(
       subtotalMaterial: baseExtra.subtotalMaterial,
       subtotalMaoDeObra: baseExtra.subtotalMaoDeObra,
       subtotalAcabamentos: subtotalAcabamentosDe(extra, acabamentosDisponiveis),
+      ajusteManual: extra.ajusteManual ?? 0,
     })
   }
   const somar = (campo: keyof Omit<ResultadoItem, "materialId">) =>
@@ -166,6 +171,7 @@ export function calcularOrcamentoCompleto(
   const subtotalMaterial = somar("subtotalMaterial")
   const subtotalMaoDeObra = somar("subtotalMaoDeObra")
   const subtotalAcabamentos = somar("subtotalAcabamentos")
+  const subtotalAjustesItens = somar("ajusteManual")
 
   const instalacao = item.instalacao
   let subtotalInstalacao = 0
@@ -204,13 +210,14 @@ export function calcularOrcamentoCompleto(
   const comAcrescimo = comMargem * (1 + acrescimoPercent / 100)
   const comDesconto = comAcrescimo * (1 - descontoPercent / 100)
   const valorImposto = comDesconto * (impostoPercent / 100)
-  const total = comDesconto + valorImposto + ajusteManual
+  const total = comDesconto + valorImposto + subtotalAjustesItens + ajusteManual
 
   return {
     areaM2,
     subtotalMaterial,
     subtotalMaoDeObra,
     subtotalAcabamentos,
+    subtotalAjustesItens,
     itens,
     subtotalInstalacao,
     subtotalDeslocamento,

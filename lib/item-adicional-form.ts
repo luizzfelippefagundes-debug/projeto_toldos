@@ -1,4 +1,4 @@
-import { isPositiveNumberInput } from "./number"
+import { isFiniteNumberInput, isPositiveNumberInput } from "./number"
 import type { ItemAdicional, Material, Servico } from "./types"
 
 // Versão em texto de um item adicional, do jeito que os campos da tela guardam.
@@ -12,6 +12,7 @@ export interface ItemAdicionalForm {
   horasEstimadas: string
   acabamentos: Record<string, { ativo: boolean; qtd: string }>
   observacao?: string
+  ajusteManual?: string
 }
 
 function numeroOuZero(valor: string): number {
@@ -30,6 +31,7 @@ export function formVazio(id: string): ItemAdicionalForm {
     horasEstimadas: "",
     acabamentos: {},
     observacao: "",
+    ajusteManual: "0",
   }
 }
 
@@ -40,6 +42,7 @@ export function formParaItem(form: ItemAdicionalForm): ItemAdicional {
       acabamentoId,
       quantidade: numeroOuZero(sel.qtd),
     }))
+  const ajusteManual = numeroOuZero(form.ajusteManual ?? "0")
   return {
     id: form.id,
     materialId: form.materialId,
@@ -50,6 +53,7 @@ export function formParaItem(form: ItemAdicionalForm): ItemAdicional {
     horasEstimadas: numeroOuZero(form.horasEstimadas),
     ...(acabamentos.length > 0 ? { acabamentos } : {}),
     ...(form.observacao?.trim() ? { observacao: form.observacao.trim() } : {}),
+    ...(ajusteManual !== 0 ? { ajusteManual } : {}),
   }
 }
 
@@ -69,6 +73,7 @@ export function itemParaForm(item: ItemAdicional): ItemAdicionalForm {
       ])
     ),
     observacao: item.observacao ?? "",
+    ajusteManual: item.ajusteManual ? String(item.ajusteManual) : "0",
   }
 }
 
@@ -105,6 +110,13 @@ export function pendenciasItem(
   )
   if (!acabamentosValidos) {
     pendencias.push(`${prefixo}informe a quantidade dos acabamentos marcados`)
+  }
+  if (
+    form.ajusteManual !== undefined &&
+    form.ajusteManual !== "" &&
+    !isFiniteNumberInput(form.ajusteManual)
+  ) {
+    pendencias.push(`${prefixo}revise o ajuste manual`)
   }
   return pendencias
 }

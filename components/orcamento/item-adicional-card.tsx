@@ -165,16 +165,35 @@ export function ItemAdicionalCard({
       )}
 
       {material && (
-        <div className="flex flex-col gap-2">
-          <Label htmlFor={`observacao-${form.id}`}>
-            Observações do item <span className="font-normal text-muted-foreground">(opcional)</span>
-          </Label>
-          <Input
-            id={`observacao-${form.id}`}
-            placeholder="Ex.: adesivo porta de vidro comum, aplicar pelo lado de dentro..."
-            value={form.observacao ?? ""}
-            onChange={(e) => atualizar({ observacao: e.target.value })}
-          />
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`observacao-${form.id}`}>
+              Observações do item <span className="font-normal text-muted-foreground">(opcional)</span>
+            </Label>
+            <Input
+              id={`observacao-${form.id}`}
+              placeholder="Ex.: adesivo porta de vidro comum, aplicar pelo lado de dentro..."
+              value={form.observacao ?? ""}
+              onChange={(e) => atualizar({ observacao: e.target.value })}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor={`ajuste-${form.id}`}>
+              Ajuste deste item (R$){" "}
+              <span className="font-normal text-muted-foreground">(opcional)</span>
+            </Label>
+            <Input
+              id={`ajuste-${form.id}`}
+              type="number"
+              step="0.01"
+              value={form.ajusteManual ?? "0"}
+              onChange={(e) => atualizar({ ajusteManual: e.target.value })}
+              placeholder="+ acréscimo ou - desconto"
+            />
+            <span className="text-[11px] text-muted-foreground">
+              (+) acréscimo ou (-) desconto só neste item
+            </span>
+          </div>
         </div>
       )}
 
