@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useData } from "@/context/data-context"
 import type { Cliente } from "@/lib/types"
+import { formatarInputTelefone, validarTelefoneBrasil } from "@/lib/whatsapp"
 import { UserPlus } from "lucide-react"
 
 interface Props {
@@ -27,13 +28,15 @@ export function ClienteQuickAddDialog({ onCriado, origemPadrao, nomeInicial, tel
   const { addCliente } = useData()
   const [aberto, setAberto] = useState(false)
   const [nome, setNome] = useState(nomeInicial || "")
-  const [telefone, setTelefone] = useState(telefoneInicial || "")
+  const [telefone, setTelefone] = useState(telefoneInicial ? formatarInputTelefone(telefoneInicial) : "")
   const [email, setEmail] = useState("")
   const [cpf, setCpf] = useState("")
 
-  const valido = nome.trim().length > 0 && telefone.trim().length > 0
+  const erroTelefone = telefone.trim().length > 0 ? validarTelefoneBrasil(telefone, true) : null
+  const valido = nome.trim().length > 0 && validarTelefoneBrasil(telefone, true) === null
 
   function salvar() {
+    if (validarTelefoneBrasil(telefone, true) !== null) return
     const cliente = addCliente({
       nome: nome.trim(),
       telefone: telefone.trim(),
@@ -73,10 +76,16 @@ export function ClienteQuickAddDialog({ onCriado, origemPadrao, nomeInicial, tel
             <Label htmlFor="telefoneCliente">Telefone *</Label>
             <Input
               id="telefoneCliente"
+              type="tel"
+              inputMode="numeric"
               value={telefone}
-              onChange={(e) => setTelefone(e.target.value)}
-              placeholder="(00) 00000-0000"
+              onChange={(e) => setTelefone(formatarInputTelefone(e.target.value))}
+              placeholder="(27) 99999-9999"
+              aria-invalid={Boolean(erroTelefone)}
             />
+            {erroTelefone && (
+              <p className="text-xs text-destructive">{erroTelefone}</p>
+            )}
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="flex flex-col gap-2">

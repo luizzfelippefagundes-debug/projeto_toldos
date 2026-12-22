@@ -21,14 +21,37 @@ export function resolverNumero(numero: string): string {
   return digitos
 }
 
+function numeroNaoExisteNoWhatsapp(jsonBody: unknown, textBody: string): boolean {
+  if (jsonBody && typeof jsonBody === "object") {
+    const resp = (jsonBody as { response?: { message?: unknown } }).response
+    const msg = resp?.message
+    if (Array.isArray(msg) && msg.some((item) => item && typeof item === "object" && (item as { exists?: unknown }).exists === false)) {
+      return true
+    }
+  }
+  return textBody.includes('"exists":false') || textBody.includes('"exists": false')
+}
+
+function formatarErroEvolution(
+  status: number,
+  textBody: string,
+  jsonBody: unknown,
+  numeroDestino: string
+): string {
+  if (numeroNaoExisteNoWhatsapp(jsonBody, textBody)) {
+    return `Número de WhatsApp inválido ou não encontrado (${numeroDestino}) — verifique o cadastro do cliente.`
+  }
+  return `Falha na Evolution API (${status}): ${textBody.slice(0, 200)}`
+}
+
 export async function enviarMensagemWhatsapp(
   numero: string,
   texto: string
-): Promise<{ ok: boolean; status?: number; data?: unknown }> {
+): Promise<{ ok: boolean; status?: number; data?: unknown; erro?: string }> {
   const cfg = configurada()
   if (!cfg) {
     console.warn("[whatsapp] Evolution API não configurada — mensagem não enviada:", { numero, texto })
-    return { ok: false, status: 500, data: "Evolution API não configurada" }
+    return { ok: false, status: 500, data: "Evolution API não configurada", erro: "Evolution API não configurada no servidor" }
   }
   const numDestino = resolverNumero(numero)
   console.log(`[whatsapp] Enviando mensagem para ${numDestino} via instancia ${cfg.instancia}...`)
@@ -44,7 +67,12 @@ export async function enviarMensagemWhatsapp(
   } catch {}
   if (!resposta.ok) {
     console.error("[whatsapp] Falha ao enviar mensagem:", resposta.status, textBody.slice(0, 500))
-    return { ok: false, status: resposta.status, data: jsonBody || textBody }
+    return {
+      ok: false,
+      status: resposta.status,
+      data: jsonBody || textBody,
+      erro: formatarErroEvolution(resposta.status, textBody, jsonBody, numDestino),
+    }
   }
   console.log("[whatsapp] Resposta do envio:", textBody.slice(0, 200))
   return { ok: true, status: resposta.status, data: jsonBody || textBody }
@@ -63,11 +91,12 @@ export async function enviarDocumentoWhatsapp(
     console.warn("[whatsapp] Evolution API não configurada — documento não enviado:", { numero, nomeArquivo })
     return { ok: false, erro: "Evolution API não configurada no servidor" }
   }
+  const numDestino = resolverNumero(numero)
   const resposta = await fetch(`${cfg.baseUrl}/message/sendMedia/${cfg.instancia}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", apikey: cfg.apiKey },
     body: JSON.stringify({
-      number: resolverNumero(numero),
+      number: numDestino,
       mediatype: "document",
       mediaType: "document",
       mimetype: "application/pdf",
@@ -88,10 +117,10 @@ export async function enviarDocumentoWhatsapp(
       ok: false,
       status: resposta.status,
       data: jsonBody || textBody,
-      erro: `Falha na Evolution API (${resposta.status}): ${textBody.slice(0, 200)}`,
+      erro: formatarErroEvolution(resposta.status, textBody, jsonBody, numDestino),
     }
   }
-  console.log(`[whatsapp] Documento ${nomeArquivo} enviado com sucesso para ${resolverNumero(numero)}`)
+  console.log(`[whatsapp] Documento ${nomeArquivo} enviado com sucesso para ${numDestino}`)
   return { ok: true, status: resposta.status, data: jsonBody || textBody }
 }
 

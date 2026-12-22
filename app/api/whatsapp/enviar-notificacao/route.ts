@@ -20,5 +20,9 @@ export async function POST(request: Request) {
     autor: "bot",
   })
 
-  return NextResponse.json({ ok: resultado.ok, resultado })
+  return NextResponse.json({
+    ok: resultado.ok,
+    ...(resultado.erro ? { erro: resultado.erro } : {}),
+    resultado,
+  })
 }

@@ -14,6 +14,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useData } from "@/context/data-context"
 import type { Cliente } from "@/lib/types"
+import { formatarInputTelefone, validarTelefoneBrasil } from "@/lib/whatsapp"
 import { Pencil, Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -64,9 +65,14 @@ function ClienteFormFields({ cliente, modoEdicao, onFechar }: FieldsProps) {
   const [email, setEmail] = useState(cliente?.email ?? "")
   const [cpf, setCpf] = useState(cliente?.cpf ?? "")
 
-  const valido = nome.trim().length > 0
+  const erroTelefone = validarTelefoneBrasil(telefone, false)
+  const valido = nome.trim().length > 0 && !erroTelefone
 
   function salvar() {
+    if (erroTelefone) {
+      toast.error(erroTelefone)
+      return
+    }
     const dados = { nome: nome.trim(), telefone: telefone.trim(), email: email.trim() || undefined, cpf: cpf.trim() || undefined }
     if (modoEdicao && cliente) {
       updateCliente(cliente.id, { ...dados, telefone: dados.telefone })
@@ -127,10 +133,16 @@ function ClienteFormFields({ cliente, modoEdicao, onFechar }: FieldsProps) {
           <Label htmlFor="telefone">Telefone / WhatsApp</Label>
           <Input
             id="telefone"
+            type="tel"
+            inputMode="numeric"
             value={telefone}
-            onChange={(e) => setTelefone(e.target.value)}
-            placeholder="(00) 00000-0000"
+            onChange={(e) => setTelefone(formatarInputTelefone(e.target.value))}
+            placeholder="(27) 99999-9999"
+            aria-invalid={Boolean(erroTelefone)}
           />
+          {erroTelefone && (
+            <p className="text-xs text-destructive">{erroTelefone}</p>
+          )}
         </div>
         <div className="flex flex-col gap-2">
           <Label htmlFor="email">E-mail</Label>
